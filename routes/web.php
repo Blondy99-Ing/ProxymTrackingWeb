@@ -52,6 +52,9 @@ Route::middleware(['auth:web'])->group(function () {
 
         // Alerts dashboard - JSON only
 Route::get('/alerts', [AlertController::class, 'index'])->name('alerts.index');
+//rapport de traiement des alerte par agent call center 
+Route::get('/alerts/processed-report', [AlertController::class, 'processedReport'])
+    ->name('alerts.processed_report');
 
 // Traitement d'une alerte
 Route::patch('/alerts/{id}/processed', [AlertController::class, 'markAsProcessed'])
@@ -81,10 +84,10 @@ Route::get('/trajets/{vehicle_id}/detail/{trajet_id}', [TrajetController::class,
         Route::get('/users/{id}/profile', [ProfileController::class, 'show'])
     ->name('users.profile');
     
-        // Afficher les utilisateurs 
-Route::prefix('tracking')->group(function() {
-    Route::get('users', [TrackingUserController::class, 'index'])->name('tracking.users');
-});
+  
+
+    Route::patch('users/{trackingUser}/password', [TrackingUserController::class, 'updatePassword'])->name('tracking.users.password');
+
 
 //route ville 
 Route::prefix('villes')->name('villes.')->group(function () {

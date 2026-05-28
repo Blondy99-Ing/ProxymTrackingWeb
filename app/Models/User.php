@@ -7,6 +7,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 use App\Models\AssociationChauffeurVoiturePartner;
 use App\Models\HistoriqueAssociationChauffeurVoiturePartner;
@@ -14,6 +15,18 @@ use App\Models\HistoriqueAssociationChauffeurVoiturePartner;
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
+
+    public const PARTNER_TYPE_SIMPLE = 'SIMPLE_PARTNER';
+    public const PARTNER_TYPE_LEASE = 'LEASE_PARTNER';
+
+    public const KEYCLOAK_SYNC_PENDING = 'PENDING';
+    public const KEYCLOAK_SYNC_SYNCED = 'SYNCED';
+    public const KEYCLOAK_SYNC_FAILED = 'FAILED';
+    public const KEYCLOAK_SYNC_ARCHIVED = 'ARCHIVED';
+
+    public const RECOUVREMENT_SYNC_PENDING = 'PENDING';
+    public const RECOUVREMENT_SYNC_SYNCED = 'SYNCED';
+    public const RECOUVREMENT_SYNC_FAILED = 'FAILED';
 
     protected $fillable = [
         'user_unique_id',
@@ -28,6 +41,16 @@ class User extends Authenticatable
         'role_id',
         'partner_id',
         'created_by',
+        'type_partner',
+        'keycloak_id',
+        'keycloak_username',
+        'keycloak_sync_status',
+        'keycloak_migrated_at',
+        'last_synced_at',
+        'recouvrement_driver_id',
+        'recouvrement_sync_status',
+        'sync_error',
+        'is_first_login',
     ];
 
     protected $appends = ['photo_url'];
@@ -35,6 +58,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'refresh_token',
+        'pin_hash',
     ];
 
     protected function casts(): array
@@ -42,6 +67,16 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'keycloak_migrated_at' => 'datetime',
+            'last_synced_at' => 'datetime',
+            'refresh_token_expires_at' => 'datetime',
+            'trip_tracking_enabled' => 'boolean',
+            'speed_alerts_enabled' => 'boolean',
+            'time_zone_alerts_enabled' => 'boolean',
+            'is_first_login' => 'boolean',
+            'geofence_alerts_enabled' => 'boolean',
+            'safe_zone_alerts_enabled' => 'boolean',
+            'battery_alerts_enabled' => 'boolean',
         ];
     }
 
@@ -125,6 +160,57 @@ class User extends Authenticatable
     }
 
     /* =========================
+     * Métier partenaire actuel
+     * ========================= */
+    public function isPartnerAccount(): bool
+    {
+        return $this->partner_id === null
+            && $this->role?->slug === 'gestionnaire_plateforme';
+    }
+
+    public function isPrimaryTrackingUser(): bool
+    {
+        return $this->partner_id === null
+            && $this->role?->slug === 'utilisateur_principale';
+    }
+
+    public function accountKind(): string
+    {
+        return $this->isPrimaryTrackingUser() ? 'PRIMARY_USER' : 'PARTNER';
+    }
+
+    public function accountKindLabel(): string
+    {
+        return $this->isPrimaryTrackingUser() ? 'Utilisateur principal' : 'Partenaire';
+    }
+
+    public function isLeasePartner(): bool
+    {
+        return $this->type_partner === self::PARTNER_TYPE_LEASE;
+    }
+
+    public function isSimplePartner(): bool
+    {
+        return $this->type_partner === self::PARTNER_TYPE_SIMPLE;
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->keycloak_sync_status === self::KEYCLOAK_SYNC_ARCHIVED;
+    }
+
+    public function displayEmail(): string
+    {
+        $email = (string) $this->email;
+
+        if ($email === '' || str_ends_with($email, '@fleetra.local')) {
+            return '—';
+        }
+
+        return $email;
+    }
+
+    /* =========================
      * Appends
      * ========================= */
     public function getPhotoUrlAttribute(): ?string
@@ -147,9 +233,19 @@ class User extends Authenticatable
         return $this->hasMany(Commande::class);
     }
 
-    public function role()
+    public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'partner_id');
+    }
+
+    public function partnerUsers(): HasMany
+    {
+        return $this->hasMany(User::class, 'partner_id');
     }
 
     public function affectationVoitureActuellePartner(): HasMany
@@ -163,21 +259,18 @@ class User extends Authenticatable
             ->orderByDesc('start_at');
     }
 
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(\App\Models\Subscription::class, 'user_id');
+    }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(\App\Models\Payment::class, 'user_id');
+    }
 
-
-    public function subscriptions()
-{
-    return $this->hasMany(\App\Models\Subscription::class, 'user_id');
-}
-
-public function payments()
-{
-    return $this->hasMany(\App\Models\Payment::class, 'user_id');
-}
-
-public function recordedPayments()
-{
-    return $this->hasMany(\App\Models\Payment::class, 'recorded_by');
-}
+    public function recordedPayments(): HasMany
+    {
+        return $this->hasMany(\App\Models\Payment::class, 'recorded_by');
+    }
 }

@@ -3,141 +3,130 @@
 namespace App\Http\Controllers\Users;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Http\Requests\Users\StorePartnerUserRequest;
+use App\Http\Requests\Users\UpdatePartnerPasswordRequest;
+use App\Http\Requests\Users\UpdatePartnerUserRequest;
 use App\Models\Role;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules;
-use App\Services\Media\MediaService;
+use App\Models\User;
+use App\Services\Users\PartnerUserAccountService;
+use App\Services\Users\TrackingUserAccountService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Log;
 
 class TrackingUserController extends Controller
 {
-    private const ALLOWED_ROLE_SLUGS = [
-        'gestionnaire_plateforme',
-        'utilisateur_principale',
-        'utilisateur_secondaire',
-    ];
-
-    private MediaService $media;
-
-    public function __construct(MediaService $media)
-    {
-        $this->media = $media;
+    public function __construct(
+        private readonly PartnerUserAccountService $partners,
+        private readonly TrackingUserAccountService $trackingUsers
+    ) {
     }
 
-    /**
-     * Affiche la liste des utilisateurs.
-     */
     public function index()
     {
-        $users = User::with('role')->orderBy('nom')->get();
+        $users = User::with('role')
+            ->whereNull('partner_id')
+            ->whereHas('role', function ($query) {
+                $query->whereIn('slug', ['gestionnaire_plateforme', 'utilisateur_principale']);
+            })
+            ->where(function ($query) {
+                $query->whereNull('keycloak_sync_status')
+                    ->orWhere('keycloak_sync_status', '!=', User::KEYCLOAK_SYNC_ARCHIVED);
+            })
+            ->orderBy('nom')
+            ->get();
 
-        $roles = Role::whereIn('slug', self::ALLOWED_ROLE_SLUGS)
-            ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'description']);
+        $partnerRole = Role::where('slug', 'gestionnaire_plateforme')->first();
+        $primaryRole = Role::where('slug', 'utilisateur_principale')->first();
 
-        return view('users.tracking_users', compact('users', 'roles'));
+        return view('users.tracking_users', compact('users', 'partnerRole', 'primaryRole'));
     }
 
-    /**
-     * Enregistre un nouvel utilisateur.
-     */
-    public function store(Request $request)
+    public function store(StorePartnerUserRequest $request): RedirectResponse
     {
-        $request->validate([
-            'nom' => ['required', 'string', 'max:255'],
-            'prenom' => ['string', 'max:255'],
-            'phone' => ['required', 'string', 'max:255', 'unique:users,phone'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'ville' => ['nullable', 'string', 'max:255'],
-            'quartier' => ['nullable', 'string', 'max:255'],
-            'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:8048'],
+        $payload = $request->validated();
+        $accountKind = $payload['account_kind'] ?? 'PARTNER';
 
-            'role_id' => [
-                'required',
-                'integer',
-                Rule::exists('roles', 'id')
-                    ->where(fn ($q) => $q->whereIn('slug', self::ALLOWED_ROLE_SLUGS)),
-            ],
+        try {
+            $user = $accountKind === 'PRIMARY_USER'
+                ? $this->trackingUsers->createPrimaryUser($payload, $request->file('photo'))
+                : $this->partners->createPartner($payload, $request->file('photo'));
 
-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
-        ]);
+            return redirect()
+                ->route('tracking.users')
+                ->with('success', $user->accountKindLabel() . " {$user->prenom} {$user->nom} créé avec succès.");
+        } catch (\Throwable $e) {
+            Log::error('[TRACKING_USER_STORE_FAILED]', [
+                'account_kind' => $accountKind,
+                'error' => $e->getMessage(),
+                'payload' => $request->except(['password', 'password_confirmation', 'photo']),
+            ]);
 
-        $data = $request->only(['nom', 'prenom', 'phone', 'email', 'ville', 'quartier', 'role_id']);
-        $data['email'] = strtolower($data['email']);
-        $data['password'] = Hash::make($request->password);
-
-        // ID unique
-        $anneemois = now()->format('Ym');
-        $data['user_unique_id'] = 'PxT-' . $anneemois . '-' . Str::upper(Str::random(4));
-
-        // Photo via MediaService
-        if ($request->hasFile('photo')) {
-            $folder = 'users/' . $data['user_unique_id'];
-            $data['photo'] = $this->media->storeImage($request->file('photo'), $folder);
+            return back()
+                ->withInput($request->except(['password', 'password_confirmation']))
+                ->with('error', 'Création échouée : ' . $e->getMessage());
         }
-
-        User::create($data);
-
-        return redirect()->route('tracking.users')->with('success', 'Utilisateur ajouté avec succès.');
     }
 
-    /**
-     * Met à jour un utilisateur existant.
-     */
-    public function update(Request $request, User $trackingUser)
+    public function update(UpdatePartnerUserRequest $request, User $trackingUser): RedirectResponse
     {
-        $request->validate([
-            'nom' => ['required', 'string', 'max:255'],
-            'prenom' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:255', 'unique:users,phone,' . $trackingUser->id],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email,' . $trackingUser->id],
-            'ville' => ['nullable', 'string', 'max:255'],
-            'quartier' => ['nullable', 'string', 'max:255'],
-            'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:8048'],
+        try {
+            $user = $trackingUser->isPrimaryTrackingUser()
+                ? $this->trackingUsers->updatePrimaryUser($trackingUser, $request->validated(), $request->file('photo'))
+                : $this->partners->updatePartner($trackingUser, $request->validated(), $request->file('photo'));
 
-            'role_id' => [
-                'required',
-                'integer',
-                Rule::exists('roles', 'id')
-                    ->where(fn ($q) => $q->whereIn('slug', self::ALLOWED_ROLE_SLUGS)),
-            ],
+            return redirect()
+                ->route('tracking.users')
+                ->with('success', $user->accountKindLabel() . " {$user->prenom} {$user->nom} mis à jour avec succès.");
+        } catch (\Throwable $e) {
+            Log::error('[TRACKING_USER_UPDATE_FAILED]', [
+                'user_id' => $trackingUser->id,
+                'error' => $e->getMessage(),
+                'payload' => $request->except(['photo']),
+            ]);
 
-            'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
-        ]);
-
-        $data = $request->only(['nom', 'prenom', 'phone', 'email', 'ville', 'quartier', 'role_id']);
-        $data['email'] = strtolower($data['email']);
-
-        if ($request->filled('password')) {
-            $data['password'] = Hash::make($request->password);
+            return back()
+                ->withInput()
+                ->with('error', 'Modification échouée : ' . $e->getMessage());
         }
-
-        // Photo replace via MediaService
-        if ($request->hasFile('photo')) {
-            $folder = 'users/' . ($trackingUser->user_unique_id ?: 'unknown');
-            $data['photo'] = $this->media->replaceImage(
-                $trackingUser->photo,
-                $request->file('photo'),
-                $folder
-            );
-        }
-
-        $trackingUser->update($data);
-
-        return redirect()->route('tracking.users')->with('success', 'Utilisateur mis à jour avec succès.');
     }
 
-    /**
-     * Supprime un utilisateur.
-     */
-    public function destroy(User $trackingUser)
+    public function updatePassword(UpdatePartnerPasswordRequest $request, User $trackingUser): RedirectResponse
     {
-        $this->media->delete($trackingUser->photo);
-        $trackingUser->delete();
+        try {
+            $trackingUser->isPrimaryTrackingUser()
+                ? $this->trackingUsers->updatePassword($trackingUser, (string) $request->validated('password'))
+                : $this->partners->updatePassword($trackingUser, (string) $request->validated('password'));
 
-        return redirect()->route('tracking.users')->with('success', 'Utilisateur supprimé avec succès.');
+            return redirect()
+                ->route('tracking.users')
+                ->with('success', 'Mot de passe mis à jour avec succès.');
+        } catch (\Throwable $e) {
+            Log::error('[TRACKING_USER_PASSWORD_UPDATE_FAILED]', [
+                'user_id' => $trackingUser->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', 'Modification du mot de passe échouée : ' . $e->getMessage());
+        }
+    }
+
+    public function destroy(User $trackingUser): RedirectResponse
+    {
+        try {
+            $trackingUser->isPrimaryTrackingUser()
+                ? $this->trackingUsers->archivePrimaryUser($trackingUser)
+                : $this->partners->archivePartner($trackingUser);
+
+            return redirect()
+                ->route('tracking.users')
+                ->with('success', 'Compte archivé avec succès.');
+        } catch (\Throwable $e) {
+            Log::error('[TRACKING_USER_ARCHIVE_FAILED]', [
+                'user_id' => $trackingUser->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', 'Archivage échoué : ' . $e->getMessage());
+        }
     }
 }

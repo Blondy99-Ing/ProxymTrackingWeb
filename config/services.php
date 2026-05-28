@@ -68,4 +68,24 @@ return [
         'key' => env('GOOGLE_MAPS_KEY'),
     ],
 
+    
+      'keycloak' => [
+        'base_url' => env('KEYCLOAK_BASE_URL', 'https://auth.proxymgroup.com'),
+        'realm' => env('KEYCLOAK_REALM', 'proxymgroup'),
+        'admin_auth_realm' => env('KEYCLOAK_ADMIN_AUTH_REALM', 'master'),
+        'admin_target_realm' => env('KEYCLOAK_ADMIN_TARGET_REALM', env('KEYCLOAK_REALM', 'proxymgroup')),
+        'admin_client_id' => env('KEYCLOAK_ADMIN_CLIENT_ID', 'admin-cli'),
+        'admin_user' => env('KEYCLOAK_ADMIN_USER', env('KEYCLOAK_ADMIN_USERNAME')),
+        'admin_username' => env('KEYCLOAK_ADMIN_USERNAME', env('KEYCLOAK_ADMIN_USER')),
+        'admin_password' => env('KEYCLOAK_ADMIN_PASSWORD'),
+
+        'tracking_client_id' => env('KEYCLOAK_TRACKING_CLIENT_ID', env('KEYCLOAK_ADMIN_TARGET_CLIENT_ID', 'tracking_app')),
+        'partner_role' => env('KEYCLOAK_PARTNER_ROLE', 'gestionnaire_plateforme'),
+        'primary_user_role' => env('KEYCLOAK_PRIMARY_USER_ROLE', 'utilisateur_principale'),
+
+        'recouvrement_client_id' => env('KEYCLOAK_RECOUVREMENT_CLIENT_ID', 'recouvrement_app'),
+        'recouvrement_partner_role' => env('KEYCLOAK_RECOUVREMENT_PARTNER_ROLE', 'PARTNER_ADMIN'),
+
+        'timeout' => (int) env('KEYCLOAK_HTTP_TIMEOUT', 20),
+    ],
 ];

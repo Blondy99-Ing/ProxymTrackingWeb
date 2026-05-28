@@ -1,30 +1,94 @@
 @extends('layouts.app')
 
-@section('title', 'Suivi des Utilisateurs')
+@section('title', 'Comptes Tracking')
+
+@php
+    $typeLabels = [
+        \App\Models\User::PARTNER_TYPE_SIMPLE => 'Partenaire simple',
+        \App\Models\User::PARTNER_TYPE_LEASE => 'Partenaire Lease',
+    ];
+
+    $syncLabels = [
+        null => ['label' => 'Non synchronisé', 'class' => 'warn'],
+        '' => ['label' => 'Non synchronisé', 'class' => 'warn'],
+        'PENDING' => ['label' => 'En attente', 'class' => 'warn'],
+        'SYNCED' => ['label' => 'Synchronisé', 'class' => 'ok'],
+        'FAILED' => ['label' => 'Échec', 'class' => 'bad'],
+        'ARCHIVED' => ['label' => 'Archivé', 'class' => 'neutral'],
+    ];
+@endphp
 
 @section('content')
-<div class="space-y-8 p-4 md:p-8">
+<style>
+    .account-muted { color: var(--color-text-muted, #64748b); font-size: .78rem; }
+    .account-badge { display:inline-flex; align-items:center; gap:.35rem; padding:.25rem .55rem; border-radius:999px; font-size:.72rem; font-weight:700; border:1px solid transparent; white-space:nowrap; }
+    .account-badge.partner { color:#9a3412; background:rgba(249,115,22,.12); border-color:rgba(249,115,22,.28); }
+    .account-badge.lease { color:#7c2d12; background:rgba(234,88,12,.16); border-color:rgba(234,88,12,.32); }
+    .account-badge.primary { color:#1d4ed8; background:rgba(59,130,246,.12); border-color:rgba(59,130,246,.28); }
+    .account-badge.ok { color:#15803d; background:rgba(34,197,94,.12); border-color:rgba(34,197,94,.28); }
+    .account-badge.warn { color:#a16207; background:rgba(234,179,8,.13); border-color:rgba(234,179,8,.3); }
+    .account-badge.bad { color:#b91c1c; background:rgba(239,68,68,.12); border-color:rgba(239,68,68,.3); }
+    .account-badge.neutral { color:#475569; background:rgba(100,116,139,.12); border-color:rgba(100,116,139,.25); }
+    .account-action-btn { border:0; background:transparent; padding:.45rem; border-radius:.6rem; transition:.15s ease; }
+    .account-action-btn:hover { background:rgba(148,163,184,.12); }
+    .account-modal-box { max-height:92vh; display:flex; flex-direction:column; }
+    .account-modal-body { overflow-y:auto; padding-right:.25rem; }
+    .account-modal-body::-webkit-scrollbar { width:7px; }
+    .account-modal-body::-webkit-scrollbar-thumb { background:rgba(148,163,184,.55); border-radius:999px; }
+    .account-alert { border-radius:.85rem; padding:.85rem 1rem; margin-bottom:1rem; font-size:.9rem; }
+    .account-alert.success { background:rgba(22,163,74,.1); color:#15803d; border:1px solid rgba(22,163,74,.25); }
+    .account-alert.error { background:rgba(220,38,38,.1); color:#b91c1c; border:1px solid rgba(220,38,38,.25); }
+</style>
 
-    {{-- Navigation --}}
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b pb-4"
-        style="border-color: var(--color-border-subtle);">
+<div class="space-y-8 p-4 md:p-8">
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center border-b border-border-subtle pb-4">
+        <div>
+            <h1 class="text-2xl md:text-3xl font-bold font-orbitron" style="color: var(--color-text);">
+                Comptes Tracking
+            </h1>
+            <p class="text-secondary mt-1">
+                Création des partenaires, partenaires Lease et utilisateurs principaux.
+            </p>
+        </div>
         <div class="flex mt-4 sm:mt-0 space-x-4">
-            <a href="{{ route('tracking.users') }}"
-                class="py-2 px-4 rounded-lg font-semibold text-primary border-b-2 border-primary transition-colors">
-                <i class="fas fa-users mr-2"></i> Utilisateurs
+            <a href="{{ route('tracking.users') }}" class="py-2 px-4 rounded-lg font-semibold text-primary border-b-2 border-primary transition-colors">
+                <i class="fas fa-users mr-2"></i> Comptes
             </a>
-            <a href="{{ route('employes.index') }}"
-                class="py-2 px-4 rounded-lg font-semibold text-secondary hover:text-primary transition-colors">
+            <a href="{{ route('employes.index') }}" class="py-2 px-4 rounded-lg font-semibold text-secondary hover:text-primary transition-colors">
                 <i class="fas fa-user-tie mr-2"></i> Employés
             </a>
         </div>
     </div>
 
+    @if(session('success'))
+        <div class="account-alert success"><strong>Succès :</strong> {{ session('success') }}</div>
+    @endif
+
+    @if(session('error'))
+        <div class="account-alert error"><strong>Erreur :</strong> {{ session('error') }}</div>
+    @endif
+
+    @if($errors->any())
+        <div class="account-alert error">
+            <strong>Le formulaire contient des erreurs :</strong>
+            <ul class="mt-2 list-disc list-inside text-sm">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div class="ui-card">
-        <div class="flex justify-between items-center mb-6">
-            <h2 class="text-xl font-bold font-orbitron" style="color: var(--color-text);">Liste des Utilisateurs</h2>
+        <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-3 mb-6">
+            <div>
+                <h2 class="text-xl font-bold font-orbitron" style="color: var(--color-text);">Liste des comptes</h2>
+                <p class="account-muted mt-1">
+                    Lease Partner : rôle Keycloak tracking gestionnaire_plateforme + rôle Keycloak recouvrement PARTNER_ADMIN.
+                </p>
+            </div>
             <button type="button" id="openAddModalBtn" class="btn-primary text-sm">
-                <i class="fas fa-plus mr-2"></i> Ajouter un Utilisateur
+                <i class="fas fa-plus mr-2"></i> Nouveau compte
             </button>
         </div>
 
@@ -32,126 +96,121 @@
             <table id="usersTable" class="ui-table w-full">
                 <thead>
                     <tr>
-                        <th>Rôle</th>
-                        <th>Nom et Prénom</th>
+                        <th>Compte</th>
+                        <th>Nom</th>
                         <th>Téléphone</th>
-                        <th>Ville</th>
-                        <th>Quartier</th>
                         <th>Email</th>
+                        <th>Ville</th>
+                        <th>Keycloak</th>
                         <th>Photo</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
-
                 <tbody>
                     @foreach($users ?? [] as $user)
                         @php
+                            $isPrimary = $user->isPrimaryTrackingUser();
+                            $accountKind = $isPrimary ? 'PRIMARY_USER' : 'PARTNER';
+                            $type = $user->type_partner ?: \App\Models\User::PARTNER_TYPE_SIMPLE;
+                            $badgeClass = $isPrimary ? 'primary' : ($type === \App\Models\User::PARTNER_TYPE_LEASE ? 'lease' : 'partner');
+                            $accountLabel = $isPrimary ? 'Utilisateur principal' : ($typeLabels[$type] ?? 'Partenaire');
+                            $syncStatus = $syncLabels[$user->keycloak_sync_status ?? 'PENDING'] ?? ['label' => $user->keycloak_sync_status ?: 'Non synchronisé', 'class' => 'warn'];
                             $thumbUrl = $user->photo_url ?: 'https://placehold.co/40x40/F58220/ffffff?text=NP';
-                            $fullUrl  = $user->photo_url ?: 'https://placehold.co/600x600/F58220/ffffff?text=NP';
                             $fullName = trim(($user->prenom ?? '').' '.($user->nom ?? ''));
+                            $emailForEdit = str_ends_with((string) $user->email, '@fleetra.local') ? '' : (string) $user->email;
+                            $userPayload = [
+                                'id' => $user->id,
+                                'account_kind' => $accountKind,
+                                'nom' => $user->nom,
+                                'prenom' => $user->prenom,
+                                'phone' => $user->phone,
+                                'email' => $emailForEdit,
+                                'ville' => $user->ville,
+                                'quartier' => $user->quartier,
+                                'type_partner' => $type,
+                            ];
                         @endphp
-
                         <tr class="hover:bg-hover-subtle transition-colors">
-                            <td>{{ $user->role?->name ?? '-' }}</td>
-                            <td style="color: var(--color-text);">{{ $user->nom }} {{ $user->prenom }}</td>
-                            <td class="text-secondary">{{ $user->phone }}</td>
-                            <td>{{ $user->ville }}</td>
-                            <td>{{ $user->quartier }}</td>
-                            <td>{{ $user->email }}</td>
-
                             <td>
-                                <img
-                                    src="{{ $thumbUrl }}"
-                                    alt="Photo"
-                                    class="h-10 w-10 object-cover rounded-full border border-border-subtle cursor-pointer hover:opacity-90 transition js-user-photo"
-                                    data-full-url="{{ $fullUrl }}"
-                                    data-title="{{ $fullName }}"
-                                    title="Voir la photo"
-                                >
+                                <span class="account-badge {{ $badgeClass }}">
+                                    <i class="fas {{ $isPrimary ? 'fa-user' : ($type === \App\Models\User::PARTNER_TYPE_LEASE ? 'fa-file-invoice-dollar' : 'fa-map-marked-alt') }}"></i>
+                                    {{ $accountLabel }}
+                                </span>
                             </td>
-
-                            <td class="space-x-2 whitespace-nowrap">
-                                {{-- Voir --}}
-                                <a href="{{ route('users.profile', ['id' => $user->id]) }}"
-                                   class="text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-200 p-2"
-                                   title="Voir les détails">
-                                    <i class="fas fa-eye"></i>
-                                </a>
-
-                                {{-- Modifier --}}
-                                <button
-                                    class="text-yellow-500 hover:text-yellow-700 dark:text-yellow-400 dark:hover:text-yellow-200 p-2 btn-edit"
-                                    data-user='@json($user)'
-                                    title="Modifier">
-                                    <i class="fas fa-edit"></i>
-                                </button>
-
-                                {{-- Supprimer --}}
-                                <form action="{{ route('tracking.users.destroy', $user->id) }}" method="POST"
-                                      class="inline-block"
-                                      onsubmit="return confirm('Confirmer la suppression de {{ $user->prenom }} {{ $user->nom }} ?')">
+                            <td style="color: var(--color-text);">
+                                <strong>{{ $user->nom }} {{ $user->prenom }}</strong><br>
+                                <small class="account-muted">{{ $user->role?->name ?? $user->role?->slug }}</small>
+                            </td>
+                            <td class="text-secondary">{{ $user->phone }}</td>
+                            <td>{{ $user->displayEmail() }}</td>
+                            <td>{{ $user->ville ?: '—' }}</td>
+                            <td><span class="account-badge {{ $syncStatus['class'] }}">{{ $syncStatus['label'] }}</span></td>
+                            <td><img src="{{ $thumbUrl }}" alt="Photo" class="h-10 w-10 object-cover rounded-full border border-border-subtle"></td>
+                            <td class="space-x-1 whitespace-nowrap">
+                                <a href="{{ route('users.profile', ['id' => $user->id]) }}" class="text-blue-500 hover:text-blue-700 p-2" title="Voir les détails"><i class="fas fa-eye"></i></a>
+                                <button class="account-action-btn text-yellow-500 hover:text-yellow-700 btn-edit" data-user='@json($userPayload)' title="Modifier"><i class="fas fa-edit"></i></button>
+                                <button class="account-action-btn text-indigo-500 hover:text-indigo-700 btn-password" data-password-url="{{ route('tracking.users.password', $user->id) }}" data-name="{{ $fullName }}" title="Changer le mot de passe"><i class="fas fa-key"></i></button>
+                                <form action="{{ route('tracking.users.destroy', $user->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Archiver ce compte ? Il sera désactivé dans Keycloak mais restera en base.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit"
-                                            class="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-200 p-2"
-                                            title="Supprimer">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
+                                    <button type="submit" class="account-action-btn text-red-500 hover:text-red-700" title="Archiver"><i class="fas fa-archive"></i></button>
                                 </form>
                             </td>
                         </tr>
                     @endforeach
                 </tbody>
-
             </table>
         </div>
     </div>
-
 </div>
 
-{{-- ================= MODALE AJOUT / EDIT ================= --}}
-<div id="userModal"
-     class="fixed inset-0 bg-black bg-opacity-75 hidden z-[9999] flex items-center justify-center transition-opacity duration-300">
-    <div class="bg-card rounded-2xl w-full max-w-2xl p-6 relative shadow-lg transform transition-transform duration-300 scale-95 opacity-0 ui-card">
+<div id="userModal" class="fixed inset-0 bg-black bg-opacity-75 hidden z-[9999] flex items-center justify-center transition-opacity duration-300">
+    <div class="account-modal-box bg-card rounded-2xl w-full max-w-2xl p-6 relative shadow-lg transform transition-transform duration-300 scale-95 opacity-0 ui-card">
+        <button id="closeModalBtn" class="absolute top-4 right-4 text-secondary hover:text-red-500 text-xl font-bold transition-colors">&times;</button>
+        <h2 id="modalTitle" class="text-xl font-bold font-orbitron mb-2" style="color: var(--color-text);">Ajouter un compte</h2>
+        <p class="account-muted mb-4">Le téléphone sera l’identifiant Keycloak. L’email est optionnel.</p>
 
-        <button id="closeModalBtn"
-                class="absolute top-4 right-4 text-secondary hover:text-red-500 text-xl font-bold transition-colors">
-            &times;
-        </button>
-
-        <h2 id="modalTitle" class="text-xl font-bold font-orbitron mb-6" style="color: var(--color-text);">
-            Ajouter un Utilisateur
-        </h2>
-
-        <form id="userForm"
-              action="{{ route('tracking.users.store') }}"
-              method="POST"
-              enctype="multipart/form-data"
-              class="space-y-4">
+        <form id="userForm" action="{{ route('tracking.users.store') }}" method="POST" enctype="multipart/form-data" class="space-y-4 account-modal-body">
             @csrf
-
             <input type="hidden" id="userId" value="">
             <div id="methodSpoofContainer"></div>
 
+            <div>
+                <label class="block text-sm font-medium text-secondary">Type de compte</label>
+                <select id="account_kind" name="account_kind" class="ui-input-style mt-1" required>
+                    <option value="PARTNER">Partenaire</option>
+                    <option value="PRIMARY_USER">Utilisateur principal particulier</option>
+                </select>
+            </div>
+
+            <div id="partnerTypeBlock">
+                <label class="block text-sm font-medium text-secondary">Type de partenaire</label>
+                <select id="type_partner" name="type_partner" class="ui-input-style mt-1">
+                    <option value="{{ \App\Models\User::PARTNER_TYPE_SIMPLE }}">Partenaire simple</option>
+                    <option value="{{ \App\Models\User::PARTNER_TYPE_LEASE }}">Partenaire Lease</option>
+                </select>
+                <p class="account-muted mt-1">Lease Partner reçoit aussi le rôle Keycloak recouvrement_app : PARTNER_ADMIN.</p>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label for="nom" class="block text-sm font-medium text-secondary">Nom</label>
+                    <label for="nom" class="block text-sm font-medium text-secondary">Nom / Raison sociale</label>
                     <input type="text" id="nom" name="nom" class="ui-input-style mt-1" required>
                 </div>
                 <div>
-                    <label for="prenom" class="block text-sm font-medium text-secondary">Prénom</label>
-                    <input type="text" id="prenom" name="prenom" class="ui-input-style mt-1" >
+                    <label for="prenom" class="block text-sm font-medium text-secondary">Prénom / Responsable</label>
+                    <input type="text" id="prenom" name="prenom" class="ui-input-style mt-1">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label for="phone" class="block text-sm font-medium text-secondary">Téléphone</label>
-                    <input type="tel" id="phone" name="phone" class="ui-input-style mt-1" required>
+                    <label for="phone" class="block text-sm font-medium text-secondary">Téléphone / Username</label>
+                    <input type="tel" id="phone" name="phone" class="ui-input-style mt-1" required placeholder="+237...">
                 </div>
                 <div>
-                    <label for="email" class="block text-sm font-medium text-secondary">Email</label>
-                    <input type="email" id="email" name="email" class="ui-input-style mt-1" >
+                    <label for="email" class="block text-sm font-medium text-secondary">Email optionnel</label>
+                    <input type="email" id="email" name="email" class="ui-input-style mt-1" placeholder="optionnel">
                 </div>
             </div>
 
@@ -161,243 +220,159 @@
                     <input type="text" id="ville" name="ville" class="ui-input-style mt-1">
                 </div>
                 <div>
-                    <label for="quartier" class="block text-sm font-medium text-secondary">Quartier</label>
+                    <label for="quartier" class="block text-sm font-medium text-secondary">Quartier / Adresse</label>
                     <input type="text" id="quartier" name="quartier" class="ui-input-style mt-1">
                 </div>
             </div>
 
-            {{-- Role --}}
-            <div>
-                <label class="block text-sm font-medium text-secondary">Rôle</label>
-                <select id="role_id" name="role_id" required class="ui-input-style mt-1">
-                    <option value="">— Choisir un rôle —</option>
-                    @foreach($roles ?? [] as $role)
-                        <option value="{{ $role->id }}"
-                            {{ $role->slug === 'gestionnaire_plateforme' ? 'selected' : '' }}>
-                            {{ strtoupper($role->name) }} — {{ $role->description }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            {{-- Photo --}}
-            <div class="space-y-2">
-                <label for="photo" class="block text-sm font-medium text-secondary">Photo</label>
-                <label for="photo" class="btn-secondary w-full text-center cursor-pointer transition-colors text-base">
-                    Choisir un fichier
-                </label>
-                <input type="file" class="hidden" id="photo" name="photo" accept="image/*">
-                <div id="file-name" class="text-xs text-secondary italic">Aucun fichier sélectionné</div>
-
-                <img id="preview" src="#" alt="Aperçu"
-                     class="mt-2 h-24 w-24 object-cover rounded-full hidden border border-border-subtle">
-            </div>
-
-            {{-- Password --}}
             <div id="passwordFields" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label for="password" class="block text-sm font-medium text-secondary">Mot de passe</label>
-                    <input type="password" id="password" name="password" class="ui-input-style mt-1" required>
+                    <input type="password" id="password" name="password" class="ui-input-style mt-1">
                 </div>
                 <div>
-                    <label for="password_confirmation" class="block text-sm font-medium text-secondary">Confirmer le mot de passe</label>
-                    <input type="password" id="password_confirmation" name="password_confirmation" class="ui-input-style mt-1" required>
+                    <label for="password_confirmation" class="block text-sm font-medium text-secondary">Confirmation</label>
+                    <input type="password" id="password_confirmation" name="password_confirmation" class="ui-input-style mt-1">
                 </div>
             </div>
 
-            <button type="submit" class="btn-primary w-full mt-6" id="submitBtn">
-                <i class="fas fa-user-plus mr-2"></i> Ajouter
-            </button>
+            <div>
+                <label for="photo" class="block text-sm font-medium text-secondary">Photo / logo</label>
+                <input type="file" id="photo" name="photo" accept="image/*" class="ui-input-style mt-1">
+            </div>
+
+            <div class="flex justify-end gap-3 pt-3 border-t border-border-subtle">
+                <button type="button" id="cancelModalBtn" class="btn-secondary">Annuler</button>
+                <button type="submit" id="submitBtn" class="btn-primary">Enregistrer</button>
+            </div>
         </form>
     </div>
 </div>
 
-{{-- ================= MODALE PHOTO (VIEW) ================= --}}
-<div id="imageModal" class="fixed inset-0 z-[99999] hidden items-center justify-center bg-black bg-opacity-75">
-    <div class="relative bg-white rounded-lg shadow-2xl max-w-4xl max-h-[90vh] overflow-hidden">
-        <button id="closeImageModalBtn"
-            class="absolute top-4 right-4 text-3xl font-bold text-white hover:text-primary transition-colors bg-gray-900 rounded-full h-10 w-10 flex items-center justify-center">
-            &times;
-        </button>
-
-        <div class="px-4 pt-4">
-            <div id="imageModalTitle" class="text-sm font-semibold text-secondary"></div>
-        </div>
-
-        <img id="modalImage" src="" alt="Image"
-             class="w-full h-auto object-contain max-h-[85vh] p-4">
+<div id="passwordModal" class="fixed inset-0 bg-black bg-opacity-75 hidden z-[9999] flex items-center justify-center">
+    <div class="bg-card rounded-2xl w-full max-w-md p-6 relative shadow-lg ui-card">
+        <button id="closePasswordModalBtn" class="absolute top-4 right-4 text-secondary hover:text-red-500 text-xl font-bold">&times;</button>
+        <h2 class="text-xl font-bold font-orbitron mb-2" style="color: var(--color-text);">Changer le mot de passe</h2>
+        <p id="passwordAccountName" class="account-muted mb-4"></p>
+        <form id="passwordForm" method="POST" class="space-y-4">
+            @csrf
+            @method('PATCH')
+            <div>
+                <label class="block text-sm font-medium text-secondary">Nouveau mot de passe</label>
+                <input type="password" name="password" class="ui-input-style mt-1" required>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-secondary">Confirmation</label>
+                <input type="password" name="password_confirmation" class="ui-input-style mt-1" required>
+            </div>
+            <div class="flex justify-end gap-3 pt-3 border-t border-border-subtle">
+                <button type="button" id="cancelPasswordModalBtn" class="btn-secondary">Annuler</button>
+                <button type="submit" class="btn-primary">Mettre à jour</button>
+            </div>
+        </form>
     </div>
 </div>
+@endsection
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
+    const userModal = document.getElementById('userModal');
+    const userBox = userModal?.querySelector('.account-modal-box');
+    const userForm = document.getElementById('userForm');
+    const methodSpoof = document.getElementById('methodSpoofContainer');
+    const modalTitle = document.getElementById('modalTitle');
+    const submitBtn = document.getElementById('submitBtn');
+    const accountKind = document.getElementById('account_kind');
+    const partnerTypeBlock = document.getElementById('partnerTypeBlock');
+    const typePartner = document.getElementById('type_partner');
+    const passwordFields = document.getElementById('passwordFields');
+    const passwordInput = document.getElementById('password');
+    const passwordConfirm = document.getElementById('password_confirmation');
 
-    // DataTables
-    if (window.jQuery && $.fn.DataTable) {
-        $('#usersTable').DataTable({
-            language: { url: "//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json" }
-        });
+    const storeUrl = @json(route('tracking.users.store'));
+
+    function togglePartnerType() {
+        const isPrimary = accountKind.value === 'PRIMARY_USER';
+        partnerTypeBlock.style.display = isPrimary ? 'none' : 'block';
+        typePartner.disabled = isPrimary;
     }
 
-    // ============ MODALE AJOUT/EDIT ============
-    const modal = document.getElementById('userModal');
-    const openAddBtn = document.getElementById('openAddModalBtn');
-    const closeBtn = document.getElementById('closeModalBtn');
-
-    const modalTitle = document.getElementById('modalTitle');
-    const userForm = document.getElementById('userForm');
-    const submitBtn = document.getElementById('submitBtn');
-
-    const userIdHidden = document.getElementById('userId');
-    const methodSpoofContainer = document.getElementById('methodSpoofContainer');
-
-    const roleSelect = document.getElementById('role_id');
-
-    const passwordInput = document.getElementById('password');
-    const passwordConfirmInput = document.getElementById('password_confirmation');
-
-    const photoInput = document.getElementById('photo');
-    const fileNameDisplay = document.getElementById('file-name');
-    const preview = document.getElementById('preview');
-
     function openModal() {
-        modal.classList.remove('hidden');
-        modal.classList.add('opacity-100');
-        document.body.style.overflow = 'hidden';
-        setTimeout(() => modal.firstElementChild.classList.remove('scale-95', 'opacity-0'), 10);
+        userModal.classList.remove('hidden');
+        setTimeout(() => userBox.classList.remove('scale-95', 'opacity-0'), 10);
     }
 
     function closeModal() {
-        modal.firstElementChild.classList.add('scale-95', 'opacity-0');
-        document.body.style.overflow = '';
-        setTimeout(() => {
-            modal.classList.add('hidden');
-            modal.classList.remove('opacity-100');
-        }, 200);
-        resetToAdd();
+        userBox.classList.add('scale-95', 'opacity-0');
+        setTimeout(() => userModal.classList.add('hidden'), 120);
     }
 
-    function resetToAdd() {
+    function resetAdd() {
         userForm.reset();
-        userForm.action = "{{ route('tracking.users.store') }}";
-        userIdHidden.value = '';
-        methodSpoofContainer.innerHTML = '';
-
+        userForm.action = storeUrl;
+        methodSpoof.innerHTML = '';
+        modalTitle.textContent = 'Ajouter un compte';
+        submitBtn.textContent = 'Créer';
+        passwordFields.style.display = 'grid';
         passwordInput.required = true;
-        passwordConfirmInput.required = true;
-        passwordInput.value = '';
-        passwordConfirmInput.value = '';
-
-        preview.src = '#';
-        preview.classList.add('hidden');
-        fileNameDisplay.textContent = 'Aucun fichier sélectionné';
-
-        modalTitle.textContent = 'Ajouter un Utilisateur';
-        submitBtn.innerHTML = '<i class="fas fa-user-plus mr-2"></i> Ajouter';
+        passwordConfirm.required = true;
+        accountKind.disabled = false;
+        togglePartnerType();
     }
 
-    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-    if (closeBtn) closeBtn.addEventListener('click', closeModal);
-    if (openAddBtn) openAddBtn.addEventListener('click', () => { resetToAdd(); openModal(); });
-
-    if (photoInput) {
-        photoInput.addEventListener('change', function() {
-            const file = this.files && this.files[0];
-            if (file) {
-                fileNameDisplay.textContent = 'Fichier : ' + file.name;
-                const reader = new FileReader();
-                reader.onload = e => { preview.src = e.target.result; preview.classList.remove('hidden'); };
-                reader.readAsDataURL(file);
-            } else {
-                fileNameDisplay.textContent = 'Aucun fichier sélectionné';
-                preview.classList.add('hidden');
-            }
-        });
-    }
+    document.getElementById('openAddModalBtn')?.addEventListener('click', () => { resetAdd(); openModal(); });
+    document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
+    document.getElementById('cancelModalBtn')?.addEventListener('click', closeModal);
+    accountKind?.addEventListener('change', togglePartnerType);
 
     document.querySelectorAll('.btn-edit').forEach(button => {
         button.addEventListener('click', () => {
-            const user = JSON.parse(button.getAttribute('data-user'));
-
-            modalTitle.textContent = "Modifier l'Utilisateur";
-            submitBtn.innerHTML = '<i class="fas fa-save mr-2"></i> Mettre à jour';
-
-            userForm.action = `{{ url('tracking/users') }}/${user.id}`;
-            userIdHidden.value = user.id;
-
-            methodSpoofContainer.innerHTML = `<input type="hidden" name="_method" value="PUT">`;
-
+            const user = JSON.parse(button.dataset.user || '{}');
+            userForm.action = `/tracking/users/${user.id}`;
+            methodSpoof.innerHTML = '<input type="hidden" name="_method" value="PUT">';
+            modalTitle.textContent = 'Modifier le compte';
+            submitBtn.textContent = 'Mettre à jour';
+            passwordFields.style.display = 'none';
+            passwordInput.required = false;
+            passwordConfirm.required = false;
+            accountKind.value = user.account_kind || 'PARTNER';
+            accountKind.disabled = true;
             document.getElementById('nom').value = user.nom || '';
             document.getElementById('prenom').value = user.prenom || '';
             document.getElementById('phone').value = user.phone || '';
             document.getElementById('email').value = user.email || '';
             document.getElementById('ville').value = user.ville || '';
             document.getElementById('quartier').value = user.quartier || '';
-
-            roleSelect.value = user.role_id || '';
-
-            passwordInput.required = false;
-            passwordConfirmInput.required = false;
-            passwordInput.value = '';
-            passwordConfirmInput.value = '';
-
-            if (user.photo_url) {
-                preview.src = user.photo_url;
-                preview.classList.remove('hidden');
-                fileNameDisplay.textContent = 'Laisser vide pour conserver la photo actuelle';
-            } else {
-                preview.src = '#';
-                preview.classList.add('hidden');
-                fileNameDisplay.textContent = 'Laisser vide pour conserver la photo actuelle';
-            }
-
+            typePartner.value = user.type_partner || @json(\App\Models\User::PARTNER_TYPE_SIMPLE);
+            togglePartnerType();
             openModal();
         });
     });
 
-    // ============ MODALE IMAGE (PHOTO USER) ============
-    const imageModal = document.getElementById('imageModal');
-    const modalImage = document.getElementById('modalImage');
-    const imageModalTitle = document.getElementById('imageModalTitle');
-    const closeImageModalBtn = document.getElementById('closeImageModalBtn');
+    const passwordModal = document.getElementById('passwordModal');
+    const passwordForm = document.getElementById('passwordForm');
+    const passwordName = document.getElementById('passwordAccountName');
 
-    function openImageModal(url, title) {
-        if (!url) return;
-        modalImage.src = url;
-        imageModalTitle.textContent = title ? `Photo : ${title}` : 'Photo';
-        imageModal.classList.remove('hidden');
-        imageModal.classList.add('flex');
-        document.body.style.overflow = 'hidden';
-    }
+    function closePasswordModal() { passwordModal.classList.add('hidden'); }
 
-    function closeImageModal() {
-        imageModal.classList.add('hidden');
-        imageModal.classList.remove('flex');
-        modalImage.src = '';
-        document.body.style.overflow = '';
-    }
-
-    if (closeImageModalBtn) closeImageModalBtn.addEventListener('click', closeImageModal);
-
-    if (imageModal) {
-        imageModal.addEventListener('click', (e) => {
-            if (e.target === imageModal) closeImageModal();
+    document.querySelectorAll('.btn-password').forEach(button => {
+        button.addEventListener('click', () => {
+            passwordForm.action = button.dataset.passwordUrl;
+            passwordName.textContent = button.dataset.name || '';
+            passwordForm.reset();
+            passwordModal.classList.remove('hidden');
         });
-    }
-
-    // ✅ EVENT DELEGATION (marche même si DataTables redraw)
-    document.addEventListener('click', function(e) {
-        const img = e.target.closest('.js-user-photo');
-        if (!img) return;
-
-        const url = img.getAttribute('data-full-url');
-        const title = img.getAttribute('data-title');
-        openImageModal(url, title);
     });
 
+    document.getElementById('closePasswordModalBtn')?.addEventListener('click', closePasswordModal);
+    document.getElementById('cancelPasswordModalBtn')?.addEventListener('click', closePasswordModal);
+
+    togglePartnerType();
+
+    @if($errors->any())
+        openModal();
+    @endif
 });
 </script>
 @endpush
-
-@endsection

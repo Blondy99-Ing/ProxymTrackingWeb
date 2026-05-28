@@ -1930,4 +1930,852 @@ public function getVehicleStateByMacId(string $macId, float $movingThreshold = 5
     ];
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* =========================================================
+ |  GPS POWER / SABOTAGE DETECTION
+ |  Objectif :
+ |  - détecter alimentation GPS débranchée
+ |  - exploiter les alarmes provider queryLocalAlarmInfoUtc
+ |  - exploiter status[7e position] = main power state
+ |  - exploiter statenumber[6e valeur] = main power supply voltage
+ * ========================================================= */
+
+/**
+ * Retourne les infos complètes du login provider :
+ * - mds
+ * - id du compte / unit id
+ *
+ * Utile pour queryLocalAlarmInfoUtc, car school_id peut être :
+ * - unit id
+ * - device id
+ */
+public function getProviderLoginInfo(bool $forceRefresh = false): array
+{
+    $cacheKey = "gps18gps:{$this->account}:login_info";
+
+    if (! $forceRefresh) {
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached) && ! empty($cached['mds']) && ! empty($cached['id'])) {
+            return $cached;
+        }
+    }
+
+    if ($this->loginName === '' || $this->loginPassword === '') {
+        return [
+            'success' => false,
+            'message' => "Identifiants GPS manquants pour le compte {$this->account}.",
+            'account' => $this->account,
+        ];
+    }
+
+    $params = [
+        'LoginName'     => $this->loginName,
+        'LoginPassword' => $this->loginPassword,
+        'LoginType'     => $this->loginType,
+        'language'      => $this->language,
+        'timeZone'      => $this->timeZone,
+        'apply'         => $this->apply,
+        'ISMD5'         => $this->isMd5,
+        'loginUrl'      => $this->providerLoginUrl,
+    ];
+
+    $data = $this->getWithParams($this->loginUrl, $params);
+
+    if (! $this->isProviderSuccess($data)) {
+        Log::warning('[GPS_POWER] getProviderLoginInfo failed', [
+            'account' => $this->account,
+            'errorCode' => $data['errorCode'] ?? null,
+            'errorDescribe' => $data['errorDescribe'] ?? ($data['msg'] ?? null),
+        ]);
+
+        return [
+            'success' => false,
+            'message' => 'Login provider GPS échoué.',
+            'account' => $this->account,
+            'raw' => $data,
+        ];
+    }
+
+    $info = [
+        'success' => true,
+        'account' => $this->account,
+        'id' => (string) ($data['id'] ?? ''),
+        'mds' => (string) ($data['mds'] ?? ''),
+        'LoginType' => $data['LoginType'] ?? null,
+        'grade' => $data['grade'] ?? null,
+        'raw' => $data,
+    ];
+
+    if (! empty($info['mds'])) {
+        Cache::put($this->tokenCacheKey, $info['mds'], now()->addSeconds($this->tokenTtlSeconds));
+    }
+
+    if (! empty($info['id']) && ! empty($info['mds'])) {
+        Cache::put($cacheKey, $info, now()->addSeconds($this->tokenTtlSeconds));
+    }
+
+    return $info;
+}
+
+/**
+ * Timestamp UTC millisecondes actuel.
+ */
+private function nowUtcMs(): int
+{
+    return (int) floor(microtime(true) * 1000);
+}
+
+/**
+ * Timestamp UTC millisecondes il y a X heures.
+ */
+private function utcMsHoursAgo(int $hours): int
+{
+    $hours = max(1, $hours);
+
+    return $this->nowUtcMs() - ($hours * 3600 * 1000);
+}
+
+/**
+ * Appel brut de l'endpoint d'alarmes temps réel :
+ * queryLocalAlarmInfoUtc
+ *
+ * Selon la documentation :
+ * - school_id = unit id ou device id
+ * - max_time = dernier temps d’alarme connu en millisecondes
+ * - type = custom
+ */
+public function getRealtimeAlarmsRawBySchoolId(string $schoolId, ?int $maxTimeMs = null): array
+{
+    $schoolId = trim($schoolId);
+
+    if ($schoolId === '') {
+        return [
+            'success' => 'false',
+            'errorCode' => '400',
+            'errorDescribe' => 'school_id vide',
+            'rows' => [],
+        ];
+    }
+
+    $payload = [
+        'school_id' => $schoolId,
+        'type' => 'custom',
+        'max_time' => $maxTimeMs ?: $this->utcMsHoursAgo(24),
+        'timestamp' => $this->nowUtcMs(),
+    ];
+
+    Log::info('[GPS_POWER] getRealtimeAlarmsRawBySchoolId request', [
+        'account' => $this->account,
+        'school_id' => $schoolId,
+        'max_time' => $payload['max_time'],
+    ]);
+
+    $resp = $this->callGetDate('queryLocalAlarmInfoUtc', $payload, true);
+
+    Log::info('[GPS_POWER] getRealtimeAlarmsRawBySchoolId response', [
+        'account' => $this->account,
+        'school_id' => $schoolId,
+        'success' => $resp['success'] ?? null,
+        'errorCode' => $resp['errorCode'] ?? null,
+        'total' => $resp['total'] ?? null,
+        'rows_count' => count($resp['rows'] ?? []),
+    ]);
+
+    return $resp;
+}
+
+/**
+ * Normalise les alarmes temps réel retournées par queryLocalAlarmInfoUtc.
+ */
+public function normalizeRealtimeAlarms(array $resp): array
+{
+    if (! $this->isProviderSuccess($resp) && ! isset($resp['rows'])) {
+        return [];
+    }
+
+    $rows = $this->getProviderRows($resp);
+
+    if (empty($rows) && isset($resp['rows']) && is_array($resp['rows'])) {
+        $rows = $resp['rows'];
+    }
+
+    return collect($rows)
+        ->filter(fn ($row) => is_array($row))
+        ->map(function (array $row) {
+            $typeId = isset($row['type_id']) && is_numeric($row['type_id'])
+                ? (int) $row['type_id']
+                : null;
+
+            return [
+                'id' => (string) ($row['id'] ?? ''),
+                'macid' => (string) ($row['macid'] ?? ''),
+                'user_id' => (string) ($row['user_id'] ?? ''),
+                'user_name' => (string) ($row['user_name'] ?? ''),
+                'macname' => (string) ($row['macname'] ?? ''),
+
+                'type_id' => $typeId,
+                'type_label' => $this->decodeGpsAlarmType($typeId),
+                'power_classification' => $this->classifyGpsPowerAlarmType($typeId),
+
+                'gps_status' => (string) ($row['gps_status'] ?? ''),
+                'classifyDescribe' => $row['classifyDescribe'] ?? null,
+
+                'speed' => isset($row['speed']) && is_numeric($row['speed'])
+                    ? (float) $row['speed']
+                    : null,
+
+                'longitude' => isset($row['jingdu']) && is_numeric($row['jingdu'])
+                    ? (float) $row['jingdu']
+                    : null,
+
+                'latitude' => isset($row['weidu']) && is_numeric($row['weidu'])
+                    ? (float) $row['weidu']
+                    : null,
+
+                'course' => $row['course'] ?? null,
+                'status' => $row['status'] ?? null,
+
+                'gps_time_ms' => isset($row['gps_time']) && is_numeric($row['gps_time'])
+                    ? (int) $row['gps_time']
+                    : null,
+
+                'send_time_ms' => isset($row['send_time']) && is_numeric($row['send_time'])
+                    ? (int) $row['send_time']
+                    : null,
+
+                'gps_time_at' => isset($row['gps_time']) && is_numeric($row['gps_time'])
+                    ? $this->msToCarbon((int) $row['gps_time'])?->toDateTimeString()
+                    : null,
+
+                'send_time_at' => isset($row['send_time']) && is_numeric($row['send_time'])
+                    ? $this->msToCarbon((int) $row['send_time'])?->toDateTimeString()
+                    : null,
+
+                'raw' => $row,
+            ];
+        })
+        ->values()
+        ->all();
+}
+
+/**
+ * Récupère les alarmes temps réel normalisées pour un school_id.
+ */
+public function getRealtimeAlarmsBySchoolId(string $schoolId, ?int $maxTimeMs = null): array
+{
+    $raw = $this->getRealtimeAlarmsRawBySchoolId($schoolId, $maxTimeMs);
+
+    return [
+        'success' => $this->isProviderSuccess($raw) || isset($raw['rows']),
+        'account' => $this->account,
+        'school_id' => $schoolId,
+        'max_time_ms' => $maxTimeMs ?: $this->utcMsHoursAgo(24),
+        'total' => $raw['total'] ?? null,
+        'alarms' => $this->normalizeRealtimeAlarms($raw),
+        'raw' => $raw,
+    ];
+}
+
+/**
+ * Récupère les alarmes d'un device via son mac_id.
+ *
+ * On utilise objectid/user_id comme school_id,
+ * car queryLocalAlarmInfoUtc accepte unit id ou device id.
+ */
+public function getRealtimeAlarmsByMacId(string $macId, ?int $maxTimeMs = null): array
+{
+    $macId = trim($macId);
+
+    if ($macId === '') {
+        return [
+            'success' => false,
+            'message' => 'mac_id vide',
+            'mac_id_gps' => null,
+            'alarms' => [],
+        ];
+    }
+
+    $this->ensureAccountForMacId($macId);
+
+    $userId = (string) (SimGps::query()
+        ->where('mac_id', $macId)
+        ->value('objectid') ?? '');
+
+    $userId = trim($userId);
+
+    if ($userId === '') {
+        $devices = $this->getAccountDeviceList();
+        $userId = (string) ($this->resolveUserIdFromDeviceList($macId, $devices) ?? '');
+        $userId = trim($userId);
+    }
+
+    if ($userId === '') {
+        return [
+            'success' => false,
+            'message' => 'Impossible de résoudre objectid/user_id pour ce mac_id.',
+            'account' => $this->account,
+            'mac_id_gps' => $macId,
+            'alarms' => [],
+        ];
+    }
+
+    $result = $this->getRealtimeAlarmsBySchoolId($userId, $maxTimeMs);
+
+    $result['mac_id_gps'] = $macId;
+    $result['user_id'] = $userId;
+
+    return $result;
+}
+
+/**
+ * Retourne uniquement les alarmes liées à l’alimentation,
+ * au débranchement, au sabotage ou à la perte de connexion.
+ */
+public function getRealtimePowerAlarmsByMacId(string $macId, ?int $maxTimeMs = null): array
+{
+    $result = $this->getRealtimeAlarmsByMacId($macId, $maxTimeMs);
+
+    $alarms = collect($result['alarms'] ?? [])
+        ->filter(fn ($alarm) => in_array($alarm['power_classification'] ?? '', [
+            'POWER_CONFIRMED',
+            'TAMPER_CONFIRMED',
+            'CONNECTION_SUSPECTED',
+            'LOW_POWER',
+        ], true))
+        ->values()
+        ->all();
+
+    return array_merge($result, [
+        'power_alarms_count' => count($alarms),
+        'power_alarms' => $alarms,
+    ]);
+}
+
+/**
+ * Decode type_id selon la documentation 18GPS.
+ *
+ * Ce mapping se concentre sur les alarmes utiles
+ * pour ton objectif anti-vol / sabotage GPS.
+ */
+public function decodeGpsAlarmType(?int $typeId): string
+{
+    return match ($typeId) {
+        5 => 'Power failure',
+        8 => 'Low power',
+        31 => 'Disconnection alarm',
+        37 => 'Offline alarm',
+        38 => 'Disassembly alarm',
+        47 => 'Plug and unplug alarm',
+        58 => 'Equipment separation alarm',
+        67 => 'Loss of connection alarm',
+        69 => 'Wire cutting alarm',
+        90 => 'Device plugged in',
+        91 => 'Device unplugged',
+        default => $typeId === null ? 'Unknown alarm' : "Alarm #{$typeId}",
+    };
+}
+
+/**
+ * Classification métier des alarmes liées à ton objectif.
+ */
+public function classifyGpsPowerAlarmType(?int $typeId): string
+{
+    return match ($typeId) {
+        /**
+         * Preuve directe ou très forte :
+         * le provider signale un problème alimentation/débranchement/câble.
+         */
+        5, 47, 69, 91 => 'POWER_CONFIRMED',
+
+        /**
+         * Sabotage / démontage / séparation équipement.
+         */
+        38, 58 => 'TAMPER_CONFIRMED',
+
+        /**
+         * Perte de connexion.
+         * Ce n’est pas une preuve directe de débranchement.
+         */
+        31, 37, 67 => 'CONNECTION_SUSPECTED',
+
+        /**
+         * Batterie faible.
+         */
+        8 => 'LOW_POWER',
+
+        /**
+         * Device rebranché.
+         */
+        90 => 'POWER_RESTORED',
+
+        default => 'OTHER',
+    };
+}
+
+/**
+ * Décode la chaîne "status" du dernier record GPS.
+ *
+ * Selon la doc :
+ * 1er caractère  = ACC
+ * 2e caractère   = defense state
+ * 3e caractère   = oil/electricity
+ * 4e caractère   = charging state
+ * 5e caractère   = door state
+ * 6e caractère   = positioning state
+ * 7e caractère   = main power state / ElecState
+ * 8e caractère   = platform defense
+ * 9e caractère   = stealth
+ */
+public function decodeGpsStatusBitsForPower(?string $status): array
+{
+    $status = trim((string) $status);
+
+    if ($status === '') {
+        return [
+            'status_raw' => null,
+            'valid' => false,
+            'message' => 'status vide',
+        ];
+    }
+
+    $chars = str_split($status);
+
+    $get = function (int $index) use ($chars) {
+        return array_key_exists($index, $chars) ? $chars[$index] : null;
+    };
+
+    $mainPowerRaw = $get(6);
+
+    /**
+     * Hypothèse à confirmer par test terrain :
+     * 1 = alimentation principale présente
+     * 0 = alimentation principale absente
+     */
+    $mainPowerState = match ($mainPowerRaw) {
+        '1' => 'MAIN_POWER_ON',
+        '0' => 'MAIN_POWER_OFF',
+        default => 'UNKNOWN',
+    };
+
+    return [
+        'status_raw' => $status,
+        'valid' => true,
+
+        'acc_raw' => $get(0),
+        'protect_raw' => $get(1),
+        'oil_electricity_raw' => $get(2),
+        'charging_raw' => $get(3),
+        'door_raw' => $get(4),
+        'positioning_raw' => $get(5),
+
+        'main_power_raw' => $mainPowerRaw,
+        'main_power_state' => $mainPowerState,
+        'is_main_power_on' => $mainPowerState === 'MAIN_POWER_ON'
+            ? true
+            : ($mainPowerState === 'MAIN_POWER_OFF' ? false : null),
+
+        'platform_defense_raw' => $get(7),
+        'stealth_raw' => $get(8),
+    ];
+}
+
+/**
+ * Parse statenumber.
+ *
+ * Selon la doc :
+ * 5e valeur = backup battery power
+ * 6e valeur = main power supply voltage / powerV en V
+ * 7e valeur = GPS count
+ * 8e valeur = GSM signal strength
+ */
+public function parseGpsStatenumber(?string $statenumber): array
+{
+    $raw = trim((string) $statenumber);
+
+    if ($raw === '') {
+        return [
+            'raw' => null,
+            'valid' => false,
+            'parts' => [],
+        ];
+    }
+
+    $parts = array_map('trim', explode(',', $raw));
+
+    $getFloat = function (int $index) use ($parts) {
+        if (! array_key_exists($index, $parts)) {
+            return null;
+        }
+
+        return is_numeric($parts[$index]) ? (float) $parts[$index] : null;
+    };
+
+    $backupRaw = $getFloat(4);
+    $backupBattery = null;
+
+    if ($backupRaw !== null) {
+        /**
+         * Doc :
+         * - < 100 = pourcentage
+         * - > 100 = volts après retrait de 100
+         * Exemple : 124 => 24V
+         */
+        if ($backupRaw > 100) {
+            $backupBattery = [
+                'raw' => $backupRaw,
+                'unit' => 'V',
+                'value' => $backupRaw - 100,
+            ];
+        } else {
+            $backupBattery = [
+                'raw' => $backupRaw,
+                'unit' => '%',
+                'value' => $backupRaw,
+            ];
+        }
+    }
+
+    $mainPowerVoltage = $getFloat(5);
+
+    return [
+        'raw' => $raw,
+        'valid' => true,
+        'parts' => $parts,
+
+        'mileage' => $getFloat(0),
+        'oil' => $getFloat(1),
+        'weight' => $getFloat(2),
+        'temperature_1' => $getFloat(3),
+
+        'backup_battery' => $backupBattery,
+        'backup_battery_raw' => $backupRaw,
+
+        'main_power_voltage' => $mainPowerVoltage,
+        'gps_count' => $getFloat(6),
+        'gsm_signal' => $getFloat(7),
+
+        'vehicle_state' => $getFloat(9),
+        'height' => $getFloat(14),
+        'signal_type' => $getFloat(15),
+    ];
+}
+
+/**
+ * Décode uniquement l'alimentation à partir du dernier record.
+ */
+public function decodeLatestPowerStateFromRecord(array $record): array
+{
+    $statusDecoded = $this->decodeGpsStatusBitsForPower(
+        isset($record['status']) ? (string) $record['status'] : null
+    );
+
+    $statenumberDecoded = $this->parseGpsStatenumber(
+        isset($record['statenumber']) ? (string) $record['statenumber'] : null
+    );
+
+    $mainVoltage = $statenumberDecoded['main_power_voltage'] ?? null;
+    $statusMainPowerOn = $statusDecoded['is_main_power_on'] ?? null;
+
+    /**
+     * Décision prudente :
+     * - si status dit OFF => suspicion forte
+     * - si tension principale <= 1V => suspicion forte
+     * - sinon OK/UNKNOWN
+     */
+    $powerState = 'UNKNOWN';
+    $isPowerDisconnected = null;
+    $confidence = 'UNKNOWN';
+    $reasons = [];
+
+    if ($statusMainPowerOn === false) {
+        $powerState = 'MAIN_POWER_OFF';
+        $isPowerDisconnected = true;
+        $confidence = 'HIGH';
+        $reasons[] = 'status[7e position] indique main power OFF';
+    }
+
+    if (is_numeric($mainVoltage)) {
+        if ((float) $mainVoltage <= 1.0) {
+            $powerState = 'MAIN_POWER_VOLTAGE_ZERO';
+            $isPowerDisconnected = true;
+            $confidence = 'HIGH';
+            $reasons[] = 'statenumber[6e valeur] indique une tension principale proche de 0V';
+        } elseif ((float) $mainVoltage > 1.0) {
+            if ($isPowerDisconnected !== true) {
+                $powerState = 'MAIN_POWER_PRESENT';
+                $isPowerDisconnected = false;
+                $confidence = 'MEDIUM';
+            }
+
+            $reasons[] = "tension principale détectée : {$mainVoltage}V";
+        }
+    }
+
+    if ($powerState === 'UNKNOWN') {
+        $reasons[] = 'Aucun signal direct exploitable dans status/statenumber';
+    }
+
+    return [
+        'power_state' => $powerState,
+        'is_external_power_disconnected' => $isPowerDisconnected,
+        'confidence' => $confidence,
+        'reasons' => $reasons,
+
+        'status_decoded' => $statusDecoded,
+        'statenumber_decoded' => $statenumberDecoded,
+
+        'raw' => [
+            'status' => $record['status'] ?? null,
+            'statenumber' => $record['statenumber'] ?? null,
+            'electric' => $record['electric'] ?? null,
+            'describe' => $record['describe'] ?? null,
+        ],
+    ];
+}
+
+/**
+ * Décode l'alimentation à partir du dernier record d'un GPS.
+ */
+public function decodeLatestPowerStateByMacId(string $macId): array
+{
+    $macId = trim($macId);
+
+    if ($macId === '') {
+        return [
+            'success' => false,
+            'message' => 'mac_id vide',
+        ];
+    }
+
+    $this->ensureAccountForMacId($macId);
+
+    $record = $this->getLatestLocationByMacId($macId);
+
+    if (! $record || ! is_array($record)) {
+        return [
+            'success' => false,
+            'message' => 'Aucun dernier record provider trouvé.',
+            'account' => $this->account,
+            'mac_id_gps' => $macId,
+        ];
+    }
+
+    return [
+        'success' => true,
+        'account' => $this->account,
+        'mac_id_gps' => $macId,
+        'decoded_power' => $this->decodeLatestPowerStateFromRecord($record),
+        'connectivity' => $this->computeConnectivityFromLatestRecord($record),
+        'record' => $record,
+    ];
+}
+
+/**
+ * Diagnostic global :
+ * combine :
+ * - alarmes provider temps réel
+ * - status main power state
+ * - statenumber main power voltage
+ * - connectivité offline
+ *
+ * Résultat métier :
+ * - CONFIRMED_POWER_DISCONNECTED
+ * - CONFIRMED_TAMPER
+ * - SUSPECTED_POWER_DISCONNECTED
+ * - CONNECTION_LOSS_SUSPECTED
+ * - NO_POWER_PROBLEM_DETECTED
+ */
+public function diagnoseGpsPowerDisconnectionByMacId(string $macId, ?int $maxAlarmTimeMs = null): array
+{
+    $macId = trim($macId);
+
+    if ($macId === '') {
+        return [
+            'success' => false,
+            'message' => 'mac_id vide',
+        ];
+    }
+
+    $this->ensureAccountForMacId($macId);
+
+    $powerAlarms = $this->getRealtimePowerAlarmsByMacId($macId, $maxAlarmTimeMs);
+    $powerState = $this->decodeLatestPowerStateByMacId($macId);
+
+    $alarms = $powerAlarms['power_alarms'] ?? [];
+
+    $confirmedPowerAlarms = collect($alarms)
+        ->filter(fn ($a) => ($a['power_classification'] ?? null) === 'POWER_CONFIRMED')
+        ->values()
+        ->all();
+
+    $confirmedTamperAlarms = collect($alarms)
+        ->filter(fn ($a) => ($a['power_classification'] ?? null) === 'TAMPER_CONFIRMED')
+        ->values()
+        ->all();
+
+    $connectionSuspectedAlarms = collect($alarms)
+        ->filter(fn ($a) => ($a['power_classification'] ?? null) === 'CONNECTION_SUSPECTED')
+        ->values()
+        ->all();
+
+    $decodedPower = $powerState['decoded_power'] ?? null;
+    $connectivity = $powerState['connectivity'] ?? null;
+
+    $decision = 'NO_POWER_PROBLEM_DETECTED';
+    $severity = 'LOW';
+    $confidence = 'LOW';
+    $reasons = [];
+
+    if (! empty($confirmedPowerAlarms)) {
+        $decision = 'CONFIRMED_POWER_DISCONNECTED';
+        $severity = 'CRITICAL';
+        $confidence = 'HIGH';
+        $reasons[] = 'Alarme provider explicite liée à alimentation/débranchement/câble.';
+    } elseif (! empty($confirmedTamperAlarms)) {
+        $decision = 'CONFIRMED_TAMPER';
+        $severity = 'CRITICAL';
+        $confidence = 'HIGH';
+        $reasons[] = 'Alarme provider explicite de démontage/séparation équipement.';
+    } elseif (($decodedPower['is_external_power_disconnected'] ?? null) === true) {
+        $decision = 'SUSPECTED_POWER_DISCONNECTED';
+        $severity = 'HIGH';
+        $confidence = $decodedPower['confidence'] ?? 'MEDIUM';
+        $reasons = array_merge($reasons, $decodedPower['reasons'] ?? []);
+    } elseif (! empty($connectionSuspectedAlarms)) {
+        $decision = 'CONNECTION_LOSS_SUSPECTED';
+        $severity = 'MEDIUM';
+        $confidence = 'MEDIUM';
+        $reasons[] = 'Alarme provider de perte de connexion/offline.';
+    } elseif (($connectivity['is_online'] ?? null) === false) {
+        $decision = 'CONNECTION_LOSS_SUSPECTED';
+        $severity = 'MEDIUM';
+        $confidence = 'LOW';
+        $reasons[] = 'Le dernier record indique un GPS offline selon heart_time/server_time.';
+    } else {
+        $reasons[] = 'Aucune alarme alimentation/sabotage ni tension anormale détectée.';
+    }
+
+    return [
+        'success' => true,
+        'account' => $this->account,
+        'mac_id_gps' => $macId,
+
+        'decision' => $decision,
+        'severity' => $severity,
+        'confidence' => $confidence,
+        'reasons' => $reasons,
+
+        'confirmed_power_alarms' => $confirmedPowerAlarms,
+        'confirmed_tamper_alarms' => $confirmedTamperAlarms,
+        'connection_suspected_alarms' => $connectionSuspectedAlarms,
+
+        'power_alarms_result' => $powerAlarms,
+        'latest_power_state_result' => $powerState,
+    ];
+}
+
+
 }

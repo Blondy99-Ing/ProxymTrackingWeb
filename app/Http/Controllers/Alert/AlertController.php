@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Alert;
 
 use App\Http\Controllers\Controller;
 use App\Models\Alert;
+use App\Models\Employe;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class AlertController extends Controller
 {
@@ -70,35 +72,47 @@ class AlertController extends Controller
     /**
      * PATCH /alerts/{id}/processed
      */
-    public function markAsProcessed(Request $request, $id)
-    {
-        $data = $request->validate([
-            'commentaire' => ['nullable', 'string', 'max:2000'],
-        ]);
+public function markAsProcessed(Request $request, $id)
+{
+    $data = $request->validate([
+        'commentaire' => ['nullable', 'string', 'max:2000'],
+    ]);
 
-        $alert = Alert::with(['voiture.utilisateur', 'processedBy'])->findOrFail($id);
+    $alert = Alert::with(['voiture.utilisateur', 'processedBy'])->findOrFail($id);
 
-        $alert->processed = true;
-        $alert->processed_by = Auth::id();
-        $alert->commentaire = $data['commentaire'] ?? null;
-        $alert->save();
+    $alert->processed = true;
+    $alert->processed_by = Auth::id();
+    $alert->commentaire = $data['commentaire'] ?? null;
 
-        $alert->refresh();
-
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Alerte marquée comme traitée',
-            'data'    => array_merge(
-                $this->formatAlert($alert),
-                [
-                    'is_processed'      => true,
-                    'processed_by'      => $alert->processed_by,
-                    'commentaire'       => $alert->commentaire,
-                    'processed_by_name' => optional($alert->processedBy)->name,
-                ]
-            ),
-        ]);
+    // Date réelle du traitement.
+    // Sécurité : le code ne casse pas même si la migration n'est pas encore passée.
+    if (Schema::hasColumn('alerts', 'processed_at') && empty($alert->processed_at)) {
+        $alert->processed_at = now('Africa/Douala');
     }
+
+    $alert->save();
+
+    $alert->load(['voiture.utilisateur', 'processedBy']);
+
+    $processedByName = $alert->processedBy
+        ? trim(($alert->processedBy->prenom ?? '') . ' ' . ($alert->processedBy->nom ?? ''))
+        : null;
+
+    return response()->json([
+        'status'  => 'success',
+        'message' => 'Alerte marquée comme traitée',
+        'data'    => array_merge(
+            $this->formatAlert($alert),
+            [
+                'is_processed'      => true,
+                'processed_by'      => $alert->processed_by,
+                'commentaire'       => $alert->commentaire,
+                'processed_at'      => $this->processedAtForDisplay($alert),
+                'processed_by_name' => $processedByName,
+            ]
+        ),
+    ]);
+}
 
    private function applyFilters($query, Request $request, string $tz): void
 {
@@ -236,6 +250,54 @@ class AlertController extends Controller
     }
 }
 
+
+
+private function applyAlertTypeFilter($query, string $rawType): void
+{
+    $requestedType = $this->normalizeType($rawType);
+
+    match ($requestedType) {
+        'speed' => $query->whereIn('alert_type', [
+            'speed',
+            'overspeed',
+            'speeding',
+        ]),
+
+        'geofence' => $query->whereIn('alert_type', [
+            'geofence',
+            'geo_fence',
+            'geofence_enter',
+            'geofence_exit',
+            'geofence_breach',
+        ]),
+
+        'safe_zone' => $query->whereIn('alert_type', [
+            'safe_zone',
+            'safezone',
+            'safe-zone',
+        ]),
+
+        'low_battery' => $query->whereIn('alert_type', [
+            'low_battery',
+            'battery_low',
+            'lowbattery',
+        ]),
+
+        'time_zone' => $query->whereIn('alert_type', [
+            'time_zone',
+            'timezone',
+            'time-zone',
+        ]),
+
+        'offline' => $query->whereIn('alert_type', [
+            'offline',
+            'unauthorized',
+        ]),
+
+        default => $query->where('alert_type', $requestedType),
+    };
+}
+
     private function computeStats($query): array
     {
         $rows = $query->get(['alert_type']);
@@ -302,6 +364,18 @@ class AlertController extends Controller
             'lng'         => $a->lng ?? null,
             'speed'       => $a->speed ?? null,
             'raw_type'    => $a->alert_type,
+            'processed_by' => $a->processed_by,
+            'processed_at' => $this->processedAtForDisplay($a),
+            'commentaire'  => $a->commentaire ?? null,
+
+            'processed_by_agent' => $a->processedBy ? [
+                'id' => $a->processedBy->id,
+                'nom' => $a->processedBy->nom,
+                'prenom' => $a->processedBy->prenom,
+                'full_name' => trim(($a->processedBy->prenom ?? '') . ' ' . ($a->processedBy->nom ?? '')),
+                'phone' => $a->processedBy->phone,
+                'email' => $a->processedBy->email,
+            ] : null,
 
             'user' => [
                 'id' => $user?->id,
@@ -359,4 +433,197 @@ class AlertController extends Controller
             default       => ucfirst(str_replace('_', ' ', $type)),
         };
     }
+
+
+
+    //rapport de traitement d'une alerte
+    public function processedReport(Request $request)
+{
+    $tz = 'Africa/Douala';
+
+    $processedDateExpression = Schema::hasColumn('alerts', 'processed_at')
+        ? 'COALESCE(processed_at, updated_at)'
+        : 'updated_at';
+
+    $query = Alert::query()
+        ->with(['voiture.utilisateur', 'processedBy'])
+        ->where('processed', true);
+
+    if ($request->filled('processed_by') && $request->processed_by !== 'all') {
+        $query->where('processed_by', (int) $request->processed_by);
+    }
+
+    if ($request->filled('alert_type') && $request->alert_type !== 'all') {
+        $this->applyAlertTypeFilter($query, (string) $request->alert_type);
+    }
+
+    if ($request->filled('q')) {
+        $term = '%' . trim((string) $request->q) . '%';
+
+        $query->where(function ($q) use ($term) {
+            $q->where('message', 'like', $term)
+                ->orWhere('alert_type', 'like', $term)
+                ->orWhereHas('voiture', function ($vq) use ($term) {
+                    $vq->where('immatriculation', 'like', $term)
+                        ->orWhere('marque', 'like', $term)
+                        ->orWhere('model', 'like', $term)
+                        ->orWhere('mac_id_gps', 'like', $term);
+                })
+                ->orWhereHas('voiture.utilisateur', function ($uq) use ($term) {
+                    $uq->where('nom', 'like', $term)
+                        ->orWhere('prenom', 'like', $term)
+                        ->orWhere('phone', 'like', $term);
+                })
+                ->orWhereHas('processedBy', function ($eq) use ($term) {
+                    $eq->where('nom', 'like', $term)
+                        ->orWhere('prenom', 'like', $term)
+                        ->orWhere('phone', 'like', $term)
+                        ->orWhere('email', 'like', $term);
+                });
+        });
+    }
+
+    $quick = $request->query('quick', 'today');
+
+    [$from, $to] = $this->resolveReportDateRange($request, $quick, $tz);
+
+    if ($from && $to) {
+        $query->whereRaw("{$processedDateExpression} BETWEEN ? AND ?", [
+            $from->toDateTimeString(),
+            $to->toDateTimeString(),
+        ]);
+    }
+
+    $statsQuery = clone $query;
+
+    $perPage = (int) $request->query('per_page', 25);
+    $perPage = min(max($perPage, 10), 100);
+
+    $alerts = $query
+        ->orderByRaw("{$processedDateExpression} DESC")
+        ->orderByDesc('id')
+        ->paginate($perPage)
+        ->withQueryString();
+
+    $agents = Employe::query()
+        ->whereIn('id', Alert::query()
+            ->where('processed', true)
+            ->whereNotNull('processed_by')
+            ->select('processed_by')
+            ->distinct()
+        )
+        ->orderBy('nom')
+        ->orderBy('prenom')
+        ->get(['id', 'nom', 'prenom', 'phone', 'email']);
+
+    $typeOptions = Alert::query()
+        ->where('processed', true)
+        ->whereNotNull('alert_type')
+        ->where('alert_type', '!=', '')
+        ->select('alert_type')
+        ->distinct()
+        ->orderBy('alert_type')
+        ->pluck('alert_type')
+        ->map(function ($rawType) {
+            $type = $this->normalizeType($rawType);
+
+            return [
+                'value' => $type,
+                'label' => $this->typeLabel($type),
+            ];
+        })
+        ->unique('value')
+        ->values();
+
+    $stats = [
+        'total' => (clone $statsQuery)->count(),
+        'with_comment' => (clone $statsQuery)
+            ->whereNotNull('commentaire')
+            ->where('commentaire', '!=', '')
+            ->count(),
+        'without_agent' => (clone $statsQuery)
+            ->whereNull('processed_by')
+            ->count(),
+        'agents_count' => (clone $statsQuery)
+            ->whereNotNull('processed_by')
+            ->distinct('processed_by')
+            ->count('processed_by'),
+    ];
+
+    return view('alerts.processed-report', [
+        'alerts' => $alerts,
+        'agents' => $agents,
+        'typeOptions' => $typeOptions,
+        'stats' => $stats,
+        'filters' => [
+            'q' => $request->query('q'),
+            'processed_by' => $request->query('processed_by', 'all'),
+            'alert_type' => $request->query('alert_type', 'all'),
+            'quick' => $quick,
+            'date_from' => $request->query('date_from'),
+            'date_to' => $request->query('date_to'),
+            'per_page' => $perPage,
+        ],
+        'dateColumnLabel' => Schema::hasColumn('alerts', 'processed_at')
+            ? 'Date de traitement'
+            : 'Date de modification utilisée provisoirement',
+    ]);
+}
+
+private function resolveReportDateRange(Request $request, string $quick, string $tz): array
+{
+    $now = now($tz);
+
+    return match ($quick) {
+        'all' => [null, null],
+
+        'yesterday' => [
+            $now->copy()->subDay()->startOfDay(),
+            $now->copy()->subDay()->endOfDay(),
+        ],
+
+        'this_week' => [
+            $now->copy()->startOfWeek(),
+            $now->copy()->endOfWeek(),
+        ],
+
+        'this_month' => [
+            $now->copy()->startOfMonth(),
+            $now->copy()->endOfMonth(),
+        ],
+
+        'range' => $this->resolveCustomReportRange($request, $tz),
+
+        default => [
+            $now->copy()->startOfDay(),
+            $now->copy()->endOfDay(),
+        ],
+    };
+}
+
+private function resolveCustomReportRange(Request $request, string $tz): array
+{
+    if (!$request->filled('date_from') && !$request->filled('date_to')) {
+        return [null, null];
+    }
+
+    $fromDate = $request->input('date_from') ?: $request->input('date_to');
+    $toDate = $request->input('date_to') ?: $request->input('date_from');
+
+    return [
+        Carbon::parse($fromDate, $tz)->startOfDay(),
+        Carbon::parse($toDate, $tz)->endOfDay(),
+    ];
+}
+
+private function processedAtForDisplay(Alert $alert): ?string
+{
+    $processedAt = $alert->processed_at ?? $alert->updated_at;
+
+    return $processedAt
+        ? Carbon::parse($processedAt)->format('d/m/Y H:i:s')
+        : null;
+}
+
+
 }

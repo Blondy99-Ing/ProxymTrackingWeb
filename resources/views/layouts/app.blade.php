@@ -1797,6 +1797,16 @@
                         Alertes
                     </a>
                 </li>
+                <li>
+    <a href="{{ route('alerts.processed_report') }}"
+        class="{{ request()->routeIs('alerts.processed_report') ? 'active' : '' }}"
+        aria-current="{{ request()->routeIs('alerts.processed_report') ? 'page' : 'false' }}">
+        <span class="nav-icon" aria-hidden="true">
+            <i class="fas fa-clipboard-check"></i>
+        </span>
+        Alertes traitées
+    </a>
+</li>
 
                 {{-- Moteur --}}
                 @if($canCutEngine)
