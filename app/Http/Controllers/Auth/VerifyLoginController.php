@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use App\Support\UserMessages;
 
 class VerifyLoginController extends Controller
 {
@@ -63,7 +64,7 @@ class VerifyLoginController extends Controller
         if (!$employe) {
             return back()
                 ->with('show_forgot', true)
-                ->withErrors(['login' => 'Compte introuvable. Vérifie votre email ou numéro.'])
+                ->withErrors(['login' => UserMessages::LOGIN_FAILED])
                 ->withInput();
         }
 
@@ -129,7 +130,7 @@ class VerifyLoginController extends Controller
             $request->session()->put('pwd_reset_modal', true);
             return back()
                 ->with('show_forgot', true)
-                ->withErrors(['login' => "Impossible d’envoyer le code. {$sendError}"])
+                ->withErrors(['login' => UserMessages::OTP_SEND_FAILED])
                 ->withInput();
         }
 
@@ -254,7 +255,7 @@ class VerifyLoginController extends Controller
         if (!$sendOk) {
             return back()
                 ->with('show_forgot', true)
-                ->withErrors(['otp_code' => "Impossible de renvoyer le code. {$sendError}"]);
+                ->withErrors(['otp_code' => UserMessages::OTP_SEND_FAILED]);
         }
 
         Log::info("[OTP][$rid] cache_updated", [

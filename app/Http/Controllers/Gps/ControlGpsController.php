@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
+use App\Support\UserMessages;
 
 class ControlGpsController extends Controller
 {
@@ -68,7 +69,7 @@ class ControlGpsController extends Controller
             if (!($status['success'] ?? false)) {
                 $out[$id] = [
                     'success' => false,
-                    'message' => $status['message'] ?? 'ENGINE_STATUS_FAILED',
+                    'message' => UserMessages::VEHICLE_UNAVAILABLE,
                     'meta' => [
                         'source'  => $status['source'] ?? null,
                         'account' => $status['account'] ?? null,
@@ -180,7 +181,7 @@ public function toggleEngine(Request $request, Voiture $voiture)
 {
     $mac = (string) $voiture->mac_id_gps;
     if ($mac === '') {
-        return response()->json(['success' => false, 'message' => 'NO_MAC_ID'], 422);
+        return response()->json(['success' => false, 'message' => UserMessages::VEHICLE_UNAVAILABLE ], 422);
     }
 
     // ✅ action demandée par le frontend (PRIORITAIRE)

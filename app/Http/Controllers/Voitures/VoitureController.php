@@ -14,6 +14,7 @@ use App\Services\GpsControlService;
 use Illuminate\Validation\Rule;
 use App\Models\SimGps;
 use App\Services\Media\MediaService;
+use App\Support\UserMessages;
 
 
 
@@ -190,7 +191,7 @@ class VoitureController extends Controller
         return response()->json([
             'success' => false,
             'engine_on' => false,
-            'message' => 'mac_id_gps vide'
+            'message' => UserMessages::VEHICLE_UNAVAILABLE
         ], 422);
     }
 
@@ -201,7 +202,7 @@ class VoitureController extends Controller
         return response()->json([
             'success' => false,
             'engine_on' => false,
-            'message' => $gps['message'] ?? "Erreur API"
+            'message' => UserMessages::VEHICLE_UNAVAILABLE
         ], 500);
     }
 
@@ -257,7 +258,7 @@ class VoitureController extends Controller
     if (!($gps['success'] ?? false)) {
         return response()->json([
             'success' => false,
-            'message' => $gps['message'] ?? 'Impossible d’obtenir statut moteur'
+            'message' => UserMessages::VEHICLE_UNAVAILABLE
         ], 500);
     }
 

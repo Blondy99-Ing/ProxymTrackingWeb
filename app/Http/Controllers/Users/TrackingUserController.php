@@ -12,6 +12,7 @@ use App\Services\Users\PartnerUserAccountService;
 use App\Services\Users\TrackingUserAccountService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Log;
+use App\Support\UserMessages;
 
 class TrackingUserController extends Controller
 {
@@ -63,7 +64,7 @@ class TrackingUserController extends Controller
 
             return back()
                 ->withInput($request->except(['password', 'password_confirmation']))
-                ->with('error', 'Création échouée : ' . $e->getMessage());
+                ->with('error', UserMessages::SERVER_ERROR);
         }
     }
 
@@ -86,7 +87,7 @@ class TrackingUserController extends Controller
 
             return back()
                 ->withInput()
-                ->with('error', 'Modification échouée : ' . $e->getMessage());
+                ->with('error', UserMessages::SERVER_ERROR);
         }
     }
 

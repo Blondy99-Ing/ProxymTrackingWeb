@@ -33,3 +33,18 @@
 [2026-05-26 11:32:43] local.INFO: Voiture PROXYMMERC1 associée à l'utilisateur ROYAL (mode: edit)  
 [2026-05-26 11:33:03] local.INFO: Request POST association:  {"_token":"adjRdtn6gcUUlOroauzTqqQB8GP6zbie1i7LWs7Y","mode":"edit","user_unique_id":"USR-MKYSKTUC3Q","voiture_unique_id":["VH-202605-SZQ8PS"]} 
 [2026-05-26 11:33:05] local.INFO: Voiture PROXYMMERC2 associée à l'utilisateur ROYAL (mode: edit)  
+[2026-05-28 13:38:37] local.INFO: Request POST association:  {"_token":"QRn1x2YktjSrcmaQzpVa40xmbSjRMyIvdcQwvLcn","mode":"create","user_unique_id":"PXT-202602-405L","voiture_unique_id":["VH-202601-Q6JEED","VH-202601-IV9FBW"]} 
+[2026-05-28 13:38:40] local.INFO: Voiture PROXYMMERC1 associée à l'utilisateur SOCA (mode: create)  
+[2026-05-28 13:38:41] local.INFO: Voiture PROXYMMERC2 associée à l'utilisateur SOCA (mode: create)  
+[2026-05-28 13:58:43] local.INFO: [PARTNER_KEYCLOAK_SYNCED] {"local_user_id":20,"keycloak_id":"dafc8d89-d0d5-4efc-9331-d45bf6751b34","username":"+237673546602","type_partner":"SIMPLE_PARTNER","created":true} 
+[2026-05-28 14:00:57] local.INFO: Request POST association:  {"_token":"QRn1x2YktjSrcmaQzpVa40xmbSjRMyIvdcQwvLcn","mode":"create","user_unique_id":"PXT-202604-IUFE","voiture_unique_id":["VH-202601-Q6JEED","VH-202601-IV9FBW"]} 
+[2026-05-28 14:01:21] local.INFO: Request POST association:  {"_token":"QRn1x2YktjSrcmaQzpVa40xmbSjRMyIvdcQwvLcn","mode":"edit","user_unique_id":"PXT-202604-IUFE","voiture_unique_id":["VH-202601-Q6JEED"]} 
+[2026-05-28 14:01:23] local.INFO: Voiture PROXYMMERC1 associée à l'utilisateur ROYAL (mode: edit)  
+[2026-05-28 14:02:04] local.INFO: Request POST association:  {"_token":"QRn1x2YktjSrcmaQzpVa40xmbSjRMyIvdcQwvLcn","mode":"edit","user_unique_id":"USR-54YMDQ98KT","voiture_unique_id":["VH-202601-IV9FBW"]} 
+[2026-05-28 14:02:06] local.INFO: Voiture PROXYMMERC2 associée à l'utilisateur ROYAL (mode: edit)  
+[2026-05-28 14:02:46] local.INFO: Request POST association:  {"_token":"QRn1x2YktjSrcmaQzpVa40xmbSjRMyIvdcQwvLcn","mode":"edit","user_unique_id":"USR-54YMDQ98KT","voiture_unique_id":["VH-202601-Q6JEED"]} 
+[2026-05-28 14:02:48] local.INFO: Voiture PROXYMMERC1 associée à l'utilisateur ROYAL (mode: edit)  
+[2026-05-28 14:20:13] local.INFO: [PARTNER_KEYCLOAK_SYNCED] {"local_user_id":34,"keycloak_id":"e1ebf963-2122-4035-ae7b-a935e2a6a562","username":"+237696098576","type_partner":"LEASE_PARTNER","created":true} 
+[2026-05-28 14:20:56] local.INFO: Request POST association:  {"_token":"VnCdIwakjESZBc8JlfEvwS8VS3M6g1fvxhISRO6Y","mode":"create","user_unique_id":"USR-Y2MNLKT2TV","voiture_unique_id":["VH-202601-Q6JEED","VH-202601-IV9FBW"]} 
+[2026-05-28 14:20:59] local.INFO: Voiture PROXYMMERC1 associée à l'utilisateur ROYAL (mode: create)  
+[2026-05-28 14:21:01] local.INFO: Voiture PROXYMMERC2 associée à l'utilisateur ROYAL (mode: create)  
