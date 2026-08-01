@@ -21,6 +21,7 @@ use App\Http\Controllers\Auth\VerifyLoginController;
 use App\Http\Controllers\Trajets\TrajetReplayController;
 use App\Http\Controllers\HistoriquePositions\HistoriquePositionController;
 use App\Http\Controllers\Subscriptions\V1\SubscriptionController;
+use App\Http\Controllers\Recouvrement\RecouvrementHistoryController;
 
 
 
@@ -129,7 +130,12 @@ Route::get('engine-status/batch', [ControlGpsController::class, 'engineStatusBat
 
 
 
-//route pour l'historique des positions 
+// Recouvrement (lecture) — visualisation cross-partenaire, filtrable par partenaire lease
+Route::prefix('recouvrement')->name('recouvrement.')->group(function () {
+    Route::get('/history', [RecouvrementHistoryController::class, 'index'])->name('history');
+});
+
+//route pour l'historique des positions
  Route::prefix('v1')->name('v1.')->group(function () {
     Route::get('/historique-positions', [HistoriquePositionController::class, 'index'])
         ->name('historique_positions.index');

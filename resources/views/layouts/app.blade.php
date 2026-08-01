@@ -1697,6 +1697,8 @@
     $canSeeGpsSim = $isAdmin;
     $canSeeSettings = $isAdmin;
     $canCutEngine = $isAdmin || $isCallCenter;
+    $canSeeRecouvrement = $isAdmin || $isCallCenter;
+    $canManageRecouvrement = $isAdmin;
     @endphp
 
     {{-- ════════════════════════════════════════════════════════
@@ -1817,6 +1819,31 @@
                         <span class="nav-icon" aria-hidden="true"><i class="fas fa-power-off"></i></span>
                         <span class="nav-label">Moteur</span>
                     </a>
+                </li>
+                @endif
+
+                {{-- Recouvrement (dropdown) --}}
+                @if($canSeeRecouvrement)
+                <li>
+                    <button
+                        class="nav-dropdown-toggle {{ request()->is('recouvrement*') ? 'active' : '' }}"
+                        id="nav-toggle-recouvrement" data-target="nav-drop-recouvrement" aria-haspopup="true" aria-expanded="false"
+                        aria-controls="nav-drop-recouvrement">
+                        <span class="nav-icon" aria-hidden="true"><i class="fas fa-hand-holding-dollar"></i></span>
+                        <span class="nav-label">Recouvrement</span>
+                        <i class="fas fa-chevron-down nav-dropdown-arrow" aria-hidden="true"></i>
+                    </button>
+
+                    <ul class="nav-dropdown-menu" id="nav-drop-recouvrement" role="menu">
+                        <li role="none">
+                            <a href="{{ route('recouvrement.history') }}" role="menuitem"
+                                class="{{ request()->routeIs('recouvrement.history') ? 'active' : '' }}"
+                                aria-current="{{ request()->routeIs('recouvrement.history') ? 'page' : 'false' }}">
+                                <span class="nav-icon" aria-hidden="true"><i class="fas fa-clock-rotate-left"></i></span>
+                                Historique des coupures
+                            </a>
+                        </li>
+                    </ul>
                 </li>
                 @endif
 
@@ -1963,6 +1990,12 @@
             class="{{ request()->routeIs('engine.action.*') ? 'active' : '' }}">
             <span class="nav-icon" aria-hidden="true"><i class="fas fa-power-off"></i></span>
             Moteur
+        </a>
+        @endif
+        @if($canSeeRecouvrement)
+        <a href="{{ route('recouvrement.history') }}" class="{{ request()->is('recouvrement*') ? 'active' : '' }}">
+            <span class="nav-icon" aria-hidden="true"><i class="fas fa-hand-holding-dollar"></i></span>
+            Recouvrement
         </a>
         @endif
         @if($isAdmin)

@@ -17,6 +17,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(\App\Services\GoogleRoadsService::class);
         $this->app->singleton(\App\Services\TrackOptimizer::class);
+        $this->app->singleton(\App\Services\Leases\RecouvrementContext::class);
     }
 
     /**

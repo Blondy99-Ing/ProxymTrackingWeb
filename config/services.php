@@ -69,6 +69,27 @@ return [
     ],
 
     
+    /*
+    |--------------------------------------------------------------------------
+    | API Recouvrement (lease/coupure)
+    |--------------------------------------------------------------------------
+    | Même compte technique que PartenaireTrackingWeb (client "recouvrement_app").
+    | Ce bloc alimente App\Services\Leases\LeaseApiClientService, utilisé par
+    | l'onglet Recouvrement interne. Lu via config() (pas env() direct dans le
+    | service) afin de survivre à `php artisan config:cache`.
+    */
+    'partner_lease_api' => [
+        'base_url' => env('PARTNER_LEASE_API_BASE_URL'),
+        'timeout' => (int) env('PARTNER_LEASE_API_TIMEOUT', 20),
+
+        'token_url' => env('LEASE_AUTH_TOKEN_URL'),
+        'client_id' => env('LEASE_AUTH_CLIENT_ID'),
+        'client_secret' => env('LEASE_AUTH_CLIENT_SECRET'),
+        'username' => env('LEASE_AUTH_USERNAME'),
+        'password' => env('LEASE_AUTH_PASSWORD'),
+        'scope' => env('LEASE_AUTH_SCOPE', 'openid email profile'),
+    ],
+
       'keycloak' => [
         'base_url' => env('KEYCLOAK_BASE_URL', 'https://auth.proxymgroup.com'),
         'realm' => env('KEYCLOAK_REALM', 'proxymgroup'),
