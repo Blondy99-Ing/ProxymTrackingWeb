@@ -109,4 +109,48 @@ class LeaseContractLink extends Model
             ? trim((string) $this->type_contrat_label)
             : 'Contrat #' . $this->source_contract_id;
     }
+
+    /**
+     * Libellé métier lisible, jamais technique ("Type #19", "Contrat #40"...).
+     *
+     * `type_contrat_label` est souvent alimenté avec un placeholder technique
+     * ("Type #19") plutôt que le vrai nom ("Moto Pro", "Téléphone Pro"). Le
+     * vrai libellé est en revanche presque toujours présent dans last_snapshot
+     * (copie complète du contrat Recouvrement au moment de la dernière sync).
+     */
+    public function safeTypeLabel(): string
+    {
+        $candidates = [
+            data_get($this->last_snapshot, 'type_contrat_libelle'),
+            data_get($this->last_snapshot, 'type_contrat_label'),
+            data_get($this->last_snapshot, 'type_contrat.libelle'),
+            data_get($this->last_snapshot, 'type_contrat.label'),
+            $this->type_contrat_label,
+        ];
+
+        foreach ($candidates as $candidate) {
+            $label = trim((string) $candidate);
+
+            if (! self::labelLooksTechnical($label)) {
+                return $label;
+            }
+        }
+
+        return $this->contract_kind === self::KIND_MAIN ? 'Contrat principal' : 'Sous-contrat';
+    }
+
+    public static function labelLooksTechnical(?string $label): bool
+    {
+        $label = trim((string) $label);
+
+        if ($label === '') {
+            return true;
+        }
+
+        return (bool) preg_match('/^(type|contrat|sous-contrat)\s*#?\d+$/i', $label)
+            || (bool) preg_match('/^#\d+$/', $label)
+            || (bool) preg_match('/^\d+$/', $label)
+            || (bool) preg_match('/^CTR[-_ ]?\d+$/i', $label)
+            || (bool) preg_match('/^parent\s*#?\d+$/i', $label);
+    }
 }

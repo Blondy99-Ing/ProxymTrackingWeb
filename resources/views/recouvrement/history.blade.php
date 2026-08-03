@@ -145,11 +145,7 @@
                                     </div>
                                 </td>
                                 <td class="text-sm">{{ $driverName ?: '—' }}</td>
-                                @php
-                                    $contractLabel = $h->type_contrat_label ?: $h->contractLink?->type_contrat_label;
-                                    $contractLabel = $contractLabel && ! str_starts_with($contractLabel, 'Contrat #') ? $contractLabel : 'Contrat';
-                                @endphp
-                                <td class="text-sm">{{ $contractLabel }}</td>
+                                <td class="text-sm">{{ $h->safeTypeLabel() }}</td>
                                 <td class="text-sm">{{ $resteAPayer !== null ? number_format((float) $resteAPayer, 0, ',', ' ') . ' FCFA' : '—' }}</td>
                                 <td>
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $toneClass }}">

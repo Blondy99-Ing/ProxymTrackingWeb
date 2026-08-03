@@ -91,4 +91,25 @@ class LeaseCutoffHistory extends Model
     {
         return $this->belongsTo(LeaseContractLink::class, 'contract_link_id');
     }
+
+    /**
+     * Libellé métier lisible, jamais technique ("Type #19"...). Le champ
+     * type_contrat_label de cette ligne d'historique est souvent alimenté
+     * avec un placeholder technique au moment de la planification ; le vrai
+     * libellé se trouve presque toujours dans le snapshot du contrat lié.
+     */
+    public function safeTypeLabel(): string
+    {
+        $own = trim((string) $this->type_contrat_label);
+
+        if ($own !== '' && ! LeaseContractLink::labelLooksTechnical($own)) {
+            return $own;
+        }
+
+        if ($this->contractLink) {
+            return $this->contractLink->safeTypeLabel();
+        }
+
+        return $this->contract_kind === 'MAIN' ? 'Contrat principal' : 'Sous-contrat';
+    }
 }
