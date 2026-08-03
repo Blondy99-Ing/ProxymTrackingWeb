@@ -19,14 +19,19 @@
         </div>
     </div>
 
-    {{-- Sélecteur de partenaire --}}
+    @php
+        $period = $filters['period'] ?? '';
+    @endphp
+
+    {{-- Partenaire + filtres : un seul formulaire, tout s'applique automatiquement --}}
     <div class="ui-card">
-        <form method="GET" action="{{ route('recouvrement.history') }}" class="flex flex-col sm:flex-row sm:items-end gap-3">
-            <div class="flex-1">
+        <form method="GET" action="{{ route('recouvrement.history') }}" id="recouvrementFiltersForm" class="space-y-3">
+
+            <div>
                 <label class="block text-sm font-medium text-secondary mb-1">
                     <i class="fas fa-building mr-1"></i> Partenaire (lease)
                 </label>
-                <select name="partner_id" class="ui-select-style w-full" onchange="this.form.submit()">
+                <select name="partner_id" class="ui-select-style w-full" data-autosubmit>
                     <option value="">— Sélectionner un partenaire —</option>
                     @foreach($partners as $p)
                         <option value="{{ $p->id }}" @selected($selectedPartner && $selectedPartner->id === $p->id)>
@@ -36,9 +41,66 @@
                     @endforeach
                 </select>
             </div>
-            <button type="submit" class="btn-primary">
-                <i class="fas fa-filter mr-2"></i> Afficher
-            </button>
+
+            @if($selectedPartner)
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-sm font-medium text-secondary mb-1">Recherche</label>
+                        <input type="text" name="search" id="recouvrementSearchInput" value="{{ $filters['search'] ?? '' }}"
+                            class="ui-input-style w-full" autocomplete="off"
+                            placeholder="Immatriculation, chauffeur, contrat...">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-secondary mb-1">Statut</label>
+                        <select name="status" class="ui-select-style w-full" data-autosubmit>
+                            @foreach($availableStatuses as $value => $label)
+                                <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-secondary mb-1">Période</label>
+                        <select name="period" id="recouvrementPeriodSelect" class="ui-select-style w-full" data-autosubmit>
+                            <option value="" @selected($period === '')>Toutes les dates</option>
+                            <option value="today" @selected($period === 'today')>Aujourd'hui</option>
+                            <option value="yesterday" @selected($period === 'yesterday')>Hier</option>
+                            <option value="this_week" @selected($period === 'this_week')>Cette semaine</option>
+                            <option value="this_month" @selected($period === 'this_month')>Ce mois-ci</option>
+                            <option value="this_year" @selected($period === 'this_year')>Cette année</option>
+                            <option value="specific_date" @selected($period === 'specific_date')>Date précise</option>
+                            <option value="range" @selected($period === 'range')>Plage de dates</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div id="recouvrementSpecificDateWrap" class="{{ $period === 'specific_date' ? '' : 'hidden' }}">
+                        <label class="block text-sm font-medium text-secondary mb-1">Date</label>
+                        <input type="date" name="specific_date" value="{{ $filters['specific_date'] ?? '' }}"
+                            class="ui-input-style w-full" data-autosubmit>
+                    </div>
+
+                    <div id="recouvrementDateFromWrap" class="{{ $period === 'range' ? '' : 'hidden' }}">
+                        <label class="block text-sm font-medium text-secondary mb-1">Du</label>
+                        <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}"
+                            class="ui-input-style w-full" data-autosubmit>
+                    </div>
+
+                    <div id="recouvrementDateToWrap" class="{{ $period === 'range' ? '' : 'hidden' }}">
+                        <label class="block text-sm font-medium text-secondary mb-1">Au</label>
+                        <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}"
+                            class="ui-input-style w-full" data-autosubmit>
+                    </div>
+
+                    <div class="flex items-end">
+                        <a href="{{ route('recouvrement.history', ['partner_id' => $selectedPartner->id]) }}" class="btn-secondary w-full text-center">
+                            Réinitialiser les filtres
+                        </a>
+                    </div>
+                </div>
+            @endif
         </form>
     </div>
 
@@ -68,37 +130,6 @@
                     <div class="text-[11px] text-secondary uppercase tracking-wide">{{ $kpi['label'] }}</div>
                 </div>
             @endforeach
-        </div>
-
-        {{-- Filtres --}}
-        <div class="ui-card">
-            <form method="GET" action="{{ route('recouvrement.history') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <input type="hidden" name="partner_id" value="{{ $selectedPartner->id }}">
-
-                <div class="sm:col-span-2">
-                    <label class="block text-sm font-medium text-secondary mb-1">Recherche</label>
-                    <input type="text" name="search" value="{{ $filters['search'] ?? '' }}" class="ui-input-style w-full"
-                        placeholder="Immatriculation, chauffeur, lease, contrat...">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-secondary mb-1">Statut</label>
-                    <select name="status" class="ui-select-style w-full">
-                        @foreach($availableStatuses as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="flex items-end gap-2">
-                    <button type="submit" class="btn-primary w-full">
-                        <i class="fas fa-filter mr-2"></i> Filtrer
-                    </button>
-                    <a href="{{ route('recouvrement.history', ['partner_id' => $selectedPartner->id]) }}" class="btn-secondary">
-                        Reset
-                    </a>
-                </div>
-            </form>
         </div>
 
         {{-- Tableau --}}
@@ -170,4 +201,49 @@
     @endif
 
 </div>
+
+<script>
+(function() {
+    const form = document.getElementById('recouvrementFiltersForm');
+    if (!form) return;
+
+    // Selects / dates : soumission immédiate au changement.
+    form.querySelectorAll('[data-autosubmit]').forEach(function(el) {
+        el.addEventListener('change', function() {
+            form.submit();
+        });
+    });
+
+    // Recherche texte : soumission automatique après une courte pause de frappe.
+    const searchInput = document.getElementById('recouvrementSearchInput');
+    if (searchInput) {
+        let timer = null;
+        searchInput.addEventListener('input', function() {
+            clearTimeout(timer);
+            timer = setTimeout(function() {
+                form.submit();
+            }, 600);
+        });
+    }
+
+    // Bascule d'affichage des champs de date selon la période choisie.
+    const periodSelect = document.getElementById('recouvrementPeriodSelect');
+    const specificDateWrap = document.getElementById('recouvrementSpecificDateWrap');
+    const dateFromWrap = document.getElementById('recouvrementDateFromWrap');
+    const dateToWrap = document.getElementById('recouvrementDateToWrap');
+
+    function syncPeriodFields() {
+        if (!periodSelect) return;
+        const val = periodSelect.value;
+        if (specificDateWrap) specificDateWrap.classList.toggle('hidden', val !== 'specific_date');
+        if (dateFromWrap) dateFromWrap.classList.toggle('hidden', val !== 'range');
+        if (dateToWrap) dateToWrap.classList.toggle('hidden', val !== 'range');
+    }
+
+    if (periodSelect) {
+        periodSelect.addEventListener('change', syncPeriodFields);
+        syncPeriodFields();
+    }
+})();
+</script>
 @endsection
