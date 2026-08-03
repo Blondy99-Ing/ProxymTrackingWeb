@@ -30,7 +30,7 @@
                     <option value="">— Sélectionner un partenaire —</option>
                     @foreach($partners as $p)
                         <option value="{{ $p->id }}" @selected($selectedPartner && $selectedPartner->id === $p->id)>
-                            {{ trim(($p->prenom ?? '').' '.($p->nom ?? '')) ?: ('Partenaire #'.$p->id) }}
+                            {{ trim(($p->prenom ?? '').' '.($p->nom ?? '')) ?: ($p->email ?: 'Partenaire sans nom') }}
                             @if($p->email) ({{ $p->email }}) @endif
                         </option>
                     @endforeach
@@ -113,8 +113,9 @@
                         <tr>
                             <th>Date planifiée</th>
                             <th>Véhicule</th>
+                            <th>Chauffeur</th>
                             <th>Contrat</th>
-                            <th>Lease</th>
+                            <th>Montant dû</th>
                             <th>Statut</th>
                             <th>Raison</th>
                         </tr>
@@ -131,6 +132,9 @@
                                     'sent', 'waiting' => 'bg-blue-500 text-white',
                                     default => 'bg-yellow-400 text-black',
                                 };
+                                $snapshot = $h->payment_status_snapshot ?? [];
+                                $driverName = data_get($snapshot, 'chauffeur_nom_complet');
+                                $resteAPayer = data_get($snapshot, 'reste_a_payer');
                             @endphp
                             <tr>
                                 <td class="text-sm">{{ optional($h->scheduled_for)->format('d/m/Y H:i') }}</td>
@@ -140,8 +144,13 @@
                                         <span class="text-xs text-secondary">{{ trim(($h->vehicle?->marque ?? '').' '.($h->vehicle?->model ?? '')) }}</span>
                                     </div>
                                 </td>
-                                <td class="text-sm">{{ $h->type_contrat_label ?? $h->contractLink?->displayTypeLabel() ?? '—' }}</td>
-                                <td class="text-sm font-mono">#{{ $h->lease_id }}</td>
+                                <td class="text-sm">{{ $driverName ?: '—' }}</td>
+                                @php
+                                    $contractLabel = $h->type_contrat_label ?: $h->contractLink?->type_contrat_label;
+                                    $contractLabel = $contractLabel && ! str_starts_with($contractLabel, 'Contrat #') ? $contractLabel : 'Contrat';
+                                @endphp
+                                <td class="text-sm">{{ $contractLabel }}</td>
+                                <td class="text-sm">{{ $resteAPayer !== null ? number_format((float) $resteAPayer, 0, ',', ' ') . ' FCFA' : '—' }}</td>
                                 <td>
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $toneClass }}">
                                         {{ $historyService->getStatusLabel($h->status) }}
@@ -151,7 +160,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-center text-secondary py-6">Aucune coupure pour ce partenaire sur cette période.</td>
+                                <td colspan="7" class="text-center text-secondary py-6">Aucune coupure pour ce partenaire sur cette période.</td>
                             </tr>
                         @endforelse
                     </tbody>
