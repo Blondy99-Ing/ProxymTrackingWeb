@@ -2777,5 +2777,88 @@ public function diagnoseGpsPowerDisconnectionByMacId(string $macId, ?int $maxAla
     ];
 }
 
+    /* =========================================================
+     * Carte online/offline en cache (getDeviceList, 18gps)
+     * ---------------------------------------------------------
+     * getDeviceList calcule déjà lui-même le statut en ligne (champ
+     * "offline": 0=offline, 1=online arrêté, 2=online en mouvement) —
+     * aucun calcul heart_time/server_time à faire côté app. C'est un appel
+     * complet de flotte (un seul par compte), donc à ne JAMAIS déclencher
+     * pendant une requête web (variable, peut dépasser 1-2s selon la charge
+     * provider) : uniquement via la commande planifiée gps:refresh-online-map.
+     * ========================================================= */
+
+    private const ONLINE_MAP_CACHE_KEY = 'gps18gps:online_map';
+
+    /**
+     * Lit la carte online/offline en cache. Ne déclenche jamais d'appel
+     * provider elle-même (sûr à appeler depuis une requête web).
+     */
+    public function getLiveOnlineMap(bool $allowFetch = false): array
+    {
+        $map = Cache::get(self::ONLINE_MAP_CACHE_KEY);
+
+        if (is_array($map)) {
+            return $map;
+        }
+
+        return $allowFetch ? $this->refreshLiveOnlineMap() : [];
+    }
+
+    /**
+     * Reconstruit la carte des statuts online depuis le provider et la met en cache.
+     * À n'appeler QUE hors requête web (commande planifiée gps:refresh-online-map).
+     */
+    public function refreshLiveOnlineMap(array $accounts = ['tracking', 'mobility'], int $ttlSeconds = 90): array
+    {
+        $map = [];
+
+        foreach ($accounts as $acc) {
+            $acc = strtolower(trim($acc));
+            if (! in_array($acc, ['tracking', 'mobility'], true)) {
+                continue;
+            }
+
+            try {
+                $this->setAccount($acc);
+                $rows = $this->getAccountDeviceList();
+            } catch (\Throwable $e) {
+                report($e);
+                continue;
+            }
+
+            foreach ($rows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $mac = trim((string) ($row['macid'] ?? $row['macId'] ?? $row['macID'] ?? ''));
+                if ($mac === '') {
+                    continue;
+                }
+
+                $conn = $this->decodeOfflineCodeFromDeviceList($row['offline'] ?? null);
+
+                $map[$mac] = [
+                    'is_online' => $conn['is_online'] ?? null,
+                    'state'     => (string) ($conn['state'] ?? 'UNKNOWN'),
+                    'speed'     => is_numeric($row['speed'] ?? null) ? (float) $row['speed'] : null,
+                    'last_seen' => $row['gpstime'] ?? $row['server_time'] ?? $row['updtime'] ?? null,
+                    'account'   => $acc,
+                ];
+            }
+        }
+
+        /*
+         | On ne remplace le cache que si on a réellement obtenu des données : en cas
+         | de panne/timeout provider, mieux vaut garder la dernière carte valide que
+         | de l'écraser par du vide (ce qui ferait retomber l'affichage sur rien).
+         */
+        if (! empty($map)) {
+            Cache::put(self::ONLINE_MAP_CACHE_KEY, $map, $ttlSeconds);
+        }
+
+        return $map;
+    }
 
 }
