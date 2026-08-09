@@ -185,6 +185,11 @@ class Voiture extends Model
         return $this->hasMany(Commande::class, 'vehicule_id');
     }
 
+    public function simGps()
+    {
+        return $this->belongsTo(SimGps::class, 'mac_id_gps', 'mac_id');
+    }
+
 
 
 

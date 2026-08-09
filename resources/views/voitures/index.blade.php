@@ -243,6 +243,7 @@
                     <th>Marque</th>
                     <th>Couleur</th>
                     <th>GPS</th>
+                    <th>SIM</th>
                     <th>Photo</th>
                     <th>Actions</th>
                 </tr>
@@ -256,6 +257,7 @@
                         <td>{{ $voiture->marque }}</td>
                         <td><div class="w-8 h-8 rounded" style="background-color: {{ $voiture->couleur }}"></div></td>
                         <td>{{ $voiture->mac_id_gps }}</td>
+                        <td>{{ $voiture->simGps->sim_number ?? '-' }}</td>
                         <td>
                            @if($voiture->photo_url)
   <img src="{{ $voiture->photo_url }}" class="h-10 w-10 object-cover rounded" alt="Photo">

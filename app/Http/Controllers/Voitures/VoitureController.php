@@ -40,7 +40,7 @@ class VoitureController extends Controller
      */
   public function index(Request $request)
 {
-    $voitures = Voiture::all();
+    $voitures = Voiture::with('simGps')->get();
     $villes = Ville::orderBy('name')->get();
     $voitureEdit = null;
 
