@@ -149,6 +149,7 @@
                             <th>Montant dû</th>
                             <th>Statut</th>
                             <th>Raison</th>
+                            <th class="text-center">Détail</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -166,6 +167,7 @@
                                 $snapshot = $h->payment_status_snapshot ?? [];
                                 $driverName = data_get($snapshot, 'chauffeur_nom_complet');
                                 $resteAPayer = data_get($snapshot, 'reste_a_payer');
+                                $rowId = 'rch-row-' . $h->id;
                             @endphp
                             <tr>
                                 <td class="text-sm">{{ optional($h->scheduled_for)->format('d/m/Y H:i') }}</td>
@@ -184,10 +186,56 @@
                                     </span>
                                 </td>
                                 <td class="text-xs text-secondary max-w-md">{{ \Illuminate\Support\Str::limit($h->reason, 140) }}</td>
+                                <td class="text-center">
+                                    <button type="button"
+                                            class="btn-secondary text-xs px-2 py-1"
+                                            onclick="rchToggle('{{ $rowId }}')"
+                                            id="rch-btn-{{ $rowId }}">
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            <tr id="{{ $rowId }}" class="hidden">
+                                <td colspan="8" class="p-0">
+                                    <div class="p-4" style="background: var(--color-bg-subtle, #f9fafb);">
+                                        <div class="text-xs font-bold uppercase tracking-wide text-secondary mb-2">
+                                            <i class="fas fa-timeline mr-1"></i> Journal complet du cycle
+                                        </div>
+                                        @if($h->events->isEmpty())
+                                            <p class="text-xs text-secondary italic">Aucune vérification intermédiaire enregistrée pour cet événement.</p>
+                                        @else
+                                            <div class="space-y-2">
+                                                @foreach($h->events as $event)
+                                                    <div class="flex items-start gap-2 text-xs border-b pb-2" style="border-color: var(--color-border-subtle);">
+                                                        <i class="fas {{ $historyService->getEventTypeIcon($event->event_type) }} mt-0.5 text-secondary"></i>
+                                                        <div class="flex-1 min-w-0">
+                                                            <div class="flex items-baseline justify-between gap-2 flex-wrap">
+                                                                <span class="font-semibold">{{ $historyService->getEventTypeLabel($event->event_type) }}</span>
+                                                                <span class="text-secondary font-mono">{{ optional($event->occurred_at)->format('d/m/Y H:i:s') }}</span>
+                                                            </div>
+                                                            <div class="text-secondary mt-0.5">{{ $event->message }}</div>
+                                                            <div class="flex gap-2 mt-1 flex-wrap">
+                                                                @if($event->speed_at_check !== null)
+                                                                    <span class="px-1.5 py-0.5 rounded-full text-[10px]" style="background: var(--color-bg-subtle); border: 1px solid var(--color-border-subtle);">{{ $event->speed_at_check }} km/h</span>
+                                                                @endif
+                                                                @if(!empty($event->ignition_state))
+                                                                    <span class="px-1.5 py-0.5 rounded-full text-[10px]" style="background: var(--color-bg-subtle); border: 1px solid var(--color-border-subtle);">{{ $event->ignition_state }}</span>
+                                                                @endif
+                                                                @if($event->retry_count !== null)
+                                                                    <span class="px-1.5 py-0.5 rounded-full text-[10px]" style="background: var(--color-bg-subtle); border: 1px solid var(--color-border-subtle);">Vérif. #{{ $event->retry_count }}</span>
+                                                                @endif
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center text-secondary py-6">Aucune coupure pour ce partenaire sur cette période.</td>
+                                <td colspan="8" class="text-center text-secondary py-6">Aucune coupure pour ce partenaire sur cette période.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -203,6 +251,16 @@
 </div>
 
 <script>
+function rchToggle(rowId) {
+    const row = document.getElementById(rowId);
+    const btn = document.getElementById('rch-btn-' + rowId);
+    if (!row || !btn) return;
+    const isHidden = row.classList.contains('hidden');
+    row.classList.toggle('hidden', !isHidden);
+    btn.querySelector('i').classList.toggle('fa-chevron-down', !isHidden);
+    btn.querySelector('i').classList.toggle('fa-chevron-up', isHidden);
+}
+
 (function() {
     const form = document.getElementById('recouvrementFiltersForm');
     if (!form) return;

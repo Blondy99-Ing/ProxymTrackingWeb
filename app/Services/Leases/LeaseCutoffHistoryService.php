@@ -27,7 +27,7 @@ class LeaseCutoffHistoryService
         $perPage = (int) ($filters['per_page'] ?? 20);
 
         $query = LeaseCutoffHistory::query()
-            ->with(['vehicle', 'contractRule', 'contractLink'])
+            ->with(['vehicle', 'contractRule', 'contractLink', 'events'])
             ->where('partner_id', $partnerId)
             ->orderByDesc('scheduled_for')
             ->orderByDesc('id');
@@ -164,6 +164,55 @@ class LeaseCutoffHistoryService
             'FAILED' => 'failed',
 
             default => 'pending',
+        };
+    }
+
+    /**
+     * Libellés/icônes du journal détaillé (lease_cutoff_events) — une ligne
+     * par vérification réelle, jamais écrasée, contrairement au statut final
+     * ci-dessus.
+     */
+    public function getEventTypeLabel(string $eventType): string
+    {
+        return match ($eventType) {
+            'WAITING_STATE_UNKNOWN' => 'État boîtier illisible',
+            'WAITING_OFFLINE' => 'Boîtier hors-ligne',
+            'WAITING_MOVEMENT_UNCERTAIN' => 'Mouvement incertain',
+            'WAITING_MOVING' => 'Véhicule en mouvement',
+            'COMMAND_SENT' => 'Commande de coupure envoyée',
+            'COMMAND_PENDING_CONFIRMATION' => 'Attente confirmation moteur',
+            'CUT_OFF_CONFIRMED' => 'Coupure moteur confirmée',
+            'CANCELLED_PAID' => 'Annulée : paiement confirmé',
+            'CANCELLED_UNVERIFIED' => 'Annulée : sans preuve paiement',
+            'CANCELLED_RULE_MISSING' => 'Annulée : règle absente',
+            'CANCELLED_RULE_DISABLED' => 'Annulée : règle inactive',
+            'REACTIVATION_CONFIRMED' => 'Rallumage confirmé',
+            'REACTIVATION_PENDING_CONFIRMATION' => 'Attente confirmation rallumage',
+            'REACTIVATION_FAILED' => 'Échec du rallumage',
+            'FAILED' => 'Échec final',
+            default => $eventType,
+        };
+    }
+
+    public function getEventTypeIcon(string $eventType): string
+    {
+        return match ($eventType) {
+            'WAITING_STATE_UNKNOWN' => 'fa-question',
+            'WAITING_OFFLINE' => 'fa-plug-circle-xmark',
+            'WAITING_MOVEMENT_UNCERTAIN' => 'fa-circle-question',
+            'WAITING_MOVING' => 'fa-gauge-high',
+            'COMMAND_SENT' => 'fa-paper-plane',
+            'COMMAND_PENDING_CONFIRMATION' => 'fa-hourglass-half',
+            'CUT_OFF_CONFIRMED' => 'fa-check',
+            'CANCELLED_PAID' => 'fa-ban',
+            'CANCELLED_UNVERIFIED' => 'fa-circle-question',
+            'CANCELLED_RULE_MISSING' => 'fa-link-slash',
+            'CANCELLED_RULE_DISABLED' => 'fa-toggle-off',
+            'REACTIVATION_CONFIRMED' => 'fa-bolt',
+            'REACTIVATION_PENDING_CONFIRMATION' => 'fa-hourglass-half',
+            'REACTIVATION_FAILED' => 'fa-xmark',
+            'FAILED' => 'fa-xmark',
+            default => 'fa-circle',
         };
     }
 
