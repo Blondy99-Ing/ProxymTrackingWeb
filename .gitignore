@@ -21,3 +21,9 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# IDE and runtime artefacts
+.vs/
+storage/logs/*.log
+*.sqlite
+*.vsidx
