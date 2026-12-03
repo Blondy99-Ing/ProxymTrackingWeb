@@ -34,6 +34,16 @@ Les composants constituent un écosystème métier interconnecté, mais ils n'on
 
 Ces modules sont décrits à partir de l'arborescence et des contrôleurs présents dans le dépôt ; leur disponibilité exacte dépend de la configuration et de la version déployée.
 
+## Coupure automatique pour impayés : vue d'ensemble métier
+
+L'ancienne plateforme FLEETRA intègre, **côté portail partenaire**, une logique de coupure moteur liée au non-paiement des échéances de leasing. Le service de recouvrement Django reste la **source de vérité financière** (contrats, échéances et paiements) ; l'intégration Laravel consomme ses données pour alimenter les règles de gestion des véhicules.
+
+Le mécanisme métier distingue la **lecture des échéances impayées**, les **règles et conditions de coupure**, puis la **transmission d'une commande au dispositif GPS** par les composants concernés. La confirmation de paiement doit être prise en compte avant toute exécution ou répétition de commande. Les exemptions, pardons, commandes en attente, reprises et erreurs de communication constituent des cas à vérifier explicitement pour éviter les coupures injustifiées.
+
+**Périmètre de ce dépôt :** ce backoffice assure principalement la supervision interne GPS. La logique d'intégration financière et les services historiques de coupure se trouvent surtout dans [PartenaireTrackingWeb](https://github.com/Blondy99-Ing/PartenaireTrackingWeb). Ce README présente la relation métier **sans attribuer au backoffice une exécution autonome de ce moteur**.
+
+**Contribution :** Patrick Blondy BIKA SAM a assuré le développement et l'intégration technique de FLEETRA V1, dont l'intégration du recouvrement avec la plateforme ; il a participé à la conception du service Django, **mais n'en a pas développé le code**.
+
 ## Stack technique
 
 - **Application web :** PHP, Laravel, Blade, JavaScript, Tailwind CSS.
