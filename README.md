@@ -8,6 +8,10 @@ FLEETRA V1 est une plateforme métier de suivi et de gestion de flotte de véhic
 
 Ce dépôt implémente le **backoffice interne** : une interface pour suivre la flotte globale, consulter les positions et alertes, administrer des données métier et déclencher certaines opérations GPS.
 
+### Point distinctif de l'écosystème
+
+Au-delà du tracking GPS, l'ancienne plateforme relie la **supervision opérationnelle** à un parcours de **recouvrement et de gestion des coupures moteur en cas d'impayés de leasing**. Cette automatisation est implémentée principalement dans le **portail partenaire Laravel**, avec les contrats et échéances issus de l'API Django externe ; le présent backoffice ne se présente pas comme son orchestrateur.
+
 ## Écosystème FLEETRA — composants liés
 
 | Composant | Rôle | Dépôt |
