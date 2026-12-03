@@ -68,8 +68,16 @@ Le contrôleur de webhook reçoit des événements de rafraîchissement relatifs
 - [DashboardCacheService.php](app/Services/DashboardCacheService.php) — cache Redis et gestion des mises à jour.
 - [routes/api.php](routes/api.php) et [routes/web.php](routes/web.php) — endpoints et parcours web.
 
+## Responsabilité du développement
+
+**Responsable du développement de FLEETRA V1 : Patrick Blondy BIKA SAM.**
+
+J'ai assuré la responsabilité du développement de l'ensemble de l'ancienne plateforme FLEETRA, couvrant les trois composants complémentaires : **backoffice interne (ProxymTrackingWeb)**, **portail partenaires (PartenaireTrackingWeb)** et **service Node.js de synchronisation GPS et alertes (WebhookTempsReelTracking)**.
+
+Cette responsabilité porte sur la réalisation technique globale et la cohérence des composants. Elle ne signifie pas nécessairement que chaque ligne de code a été écrite personnellement et n'affecte pas les droits de propriété intellectuelle du produit.
+
 ## Périmètre et confidentialité
 
-Projet professionnel développé dans un contexte d'équipe. La présence d'un module dans ce dépôt ne signifie pas qu'une seule personne a réalisé l'ensemble de la plateforme. Pour toute présentation externe, distinguer les contributions personnelles des fonctionnalités du produit collectif. Ne pas exposer de secrets, de données clients, d'identifiants GPS ou de paramètres de production.
+Projet professionnel : vérifier les autorisations de publication du code et des visuels avant toute diffusion externe. Ne pas exposer de secrets, données clients, identifiants GPS ou paramètres de production.
 
 **Ce dépôt documente l'ancienne génération Laravel de FLEETRA ; il ne doit pas être confondu avec la nouvelle plateforme FLEETRA.**
