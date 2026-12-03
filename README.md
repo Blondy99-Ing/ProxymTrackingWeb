@@ -8,13 +8,20 @@ FLEETRA V1 est une plateforme métier de suivi et de gestion de flotte de véhic
 
 Ce dépôt implémente le **backoffice interne** : une interface pour suivre la flotte globale, consulter les positions et alertes, administrer des données métier et déclencher certaines opérations GPS.
 
-## Les trois composants de FLEETRA V1
+## Écosystème FLEETRA — composants liés
 
 | Composant | Rôle | Dépôt |
 | --- | --- | --- |
 | **Backoffice interne** (ce dépôt) | Administration et supervision transversale | [ProxymTrackingWeb](https://github.com/Blondy99-Ing/ProxymTrackingWeb) |
 | **Portail partenaires** | Gestion et suivi de la flotte accessible à chaque partenaire | [PartenaireTrackingWeb](https://github.com/Blondy99-Ing/PartenaireTrackingWeb) |
 | **Service de synchronisation** | Acheminement quasi temps réel des positions et alertes | [WebhookTempsReelTracking](https://github.com/Blondy99-Ing/WebhookTempsReelTracking) |
+| **Service de recouvrement** | API financière : contrats, échéances, paiements, pénalités et statistiques | [recouvrement](https://github.com/Proxymobility01/recouvrement) |
+
+### Relation avec le service de recouvrement
+
+Le service [recouvrement](https://github.com/Proxymobility01/recouvrement) est une **API indépendante Django REST Framework**, qui centralise les contrats, les échéances, les paiements et les règles financières. Son **intégration API a été vérifiée dans [PartenaireTrackingWeb](https://github.com/Blondy99-Ing/PartenaireTrackingWeb)**. Le présent dépôt est le **backoffice de supervision GPS** : aucune communication directe entre ce backoffice et l'API Django n'est affirmée ici sans vérification spécifique.
+
+Les composants constituent un écosystème métier interconnecté, mais ils n'ont pas nécessairement été livrés à la même date.
 
 ## Fonctionnalités observables dans le code
 
