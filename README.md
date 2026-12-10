@@ -46,7 +46,7 @@ Le mécanisme métier distingue la **lecture des échéances impayées**, les **
 
 **Périmètre de ce dépôt :** ce backoffice assure principalement la supervision interne GPS. La logique d'intégration financière et les services historiques de coupure se trouvent surtout dans [PartenaireTrackingWeb](https://github.com/Blondy99-Ing/PartenaireTrackingWeb). Ce README présente la relation métier **sans attribuer au backoffice une exécution autonome de ce moteur**.
 
-**Contribution :** Patrick Blondy BIKA SAM a assuré le développement et l'intégration technique de FLEETRA V1, dont l'intégration du recouvrement avec la plateforme ; il a participé à la conception du service Django, **mais n'en a pas développé le code**.
+**Contribution :** J'ai assuré le développement et l'intégration technique de FLEETRA V1, dont l'intégration du recouvrement avec la plateforme ; j'ai participé à la conception du service Django, **mais je n'en ai pas développé le code**.
 
 ## Stack technique
 
@@ -91,7 +91,7 @@ Le contrôleur de webhook reçoit des événements de rafraîchissement relatifs
 
 ## Responsabilité du développement
 
-**Responsable du développement de FLEETRA V1 : Patrick Blondy BIKA SAM.**
+**Mon rôle : responsable du développement de FLEETRA V1.**
 
 J'ai assuré la responsabilité du développement de l'ensemble de l'ancienne plateforme FLEETRA, couvrant les trois composants complémentaires : **backoffice interne (ProxymTrackingWeb)**, **portail partenaires (PartenaireTrackingWeb)** et **service Node.js de synchronisation GPS et alertes (WebhookTempsReelTracking)**.
 
