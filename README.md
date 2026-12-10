@@ -1,7 +1,5 @@
 # FLEETRA V1 — Backoffice de supervision GPS
 
-> **Composant de l'ancienne plateforme FLEETRA.** Ce dépôt correspond à l'application web d'administration et de supervision interne. Il fonctionne avec le portail partenaires et le service de synchronisation des événements. Il ne représente pas, à lui seul, l'ensemble de la plateforme.
-
 ## Vue d'ensemble
 
 FLEETRA V1 est une plateforme métier de suivi et de gestion de flotte de véhicules équipés de GPS. Son architecture sépare les besoins de **supervision interne**, les opérations des **partenaires** et la **synchronisation des données de terrain**.
@@ -9,8 +7,6 @@ FLEETRA V1 est une plateforme métier de suivi et de gestion de flotte de véhic
 Ce dépôt implémente le **backoffice interne** : une interface pour suivre la flotte globale, consulter les positions et alertes, administrer des données métier et déclencher certaines opérations GPS.
 
 ### Point distinctif de l'écosystème
-
-Au-delà du tracking GPS, l'ancienne plateforme relie la **supervision opérationnelle** à un parcours de **recouvrement et de gestion des coupures moteur en cas d'impayés de leasing**. Cette automatisation est implémentée principalement dans le **portail partenaire Laravel**, avec les contrats et échéances issus de l'API Django externe ; le présent backoffice ne se présente pas comme son orchestrateur.
 
 ## Écosystème FLEETRA — composants liés
 
@@ -95,9 +91,7 @@ Le contrôleur de webhook reçoit des événements de rafraîchissement relatifs
 
 J'ai assuré la responsabilité du développement de l'ensemble de l'ancienne plateforme FLEETRA, couvrant les trois composants complémentaires : **backoffice interne (ProxymTrackingWeb)**, **portail partenaires (PartenaireTrackingWeb)** et **service Node.js de synchronisation GPS et alertes (WebhookTempsReelTracking)**.
 
-Cette responsabilité porte sur la réalisation technique globale et la cohérence des composants. Elle ne signifie pas nécessairement que chaque ligne de code a été écrite personnellement et n'affecte pas les droits de propriété intellectuelle du produit.
-
-**Concernant le service de recouvrement (Django) :** j'ai **participé à sa conception** et **assuré son intégration avec l'ancienne plateforme FLEETRA**, principalement via le portail partenaire et ses échanges API. **Je n'ai pas développé le service de recouvrement lui-même.** Celui-ci est un composant distinct, réalisé par d'autres développeurs. Ma responsabilité du développement global de FLEETRA V1 mentionnée ci-dessus concerne les trois composants FLEETRA (backoffice, portail partenaire et synchronisation GPS), **pas** le code source du service de recouvrement.
+J'ai participé à la conception du service de recouvrement et assuré son intégration au portail partenaires. Le service Django est développé par une autre équipe.
 
 ## Périmètre et confidentialité
 
